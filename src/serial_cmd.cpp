@@ -13,7 +13,8 @@
 //   addprinter B IP NAME   add a printer without the form (B: 0 Bambu Lab, 1 Creality)
 //   remove N      remove printer slot N
 //   theme N       look (0 Bambu Lab, 1 White, 2 Prusa, 3 Colorful), restarts
-//   set K V       bright 40-100, nmode 0-2, nfrom / nto hour, sbg file ("-" = standard, "*" = random)
+//   set K V       bright 40-100, nmode 0-2, nfrom / nto hour, sbg file ("-" = standard, "*" = random),
+//                 tz POSIX time zone (e.g. JST-9)
 //   sdnew P / sdput P B64   write a file on the SD card (P like /backgrounds/x.jpg), in base64 pieces
 //   backup        write the SD backup now
 //   tap X Y [ms]  simulated finger press at X, Y (screen pixels, default 120 ms)
@@ -194,7 +195,7 @@ static void runCommand(char* cmd) {
     Serial.println("#OK restarting");
     delay(100);
     ESP.restart();
-  } else if (!strcmp(cmd, "set") && arg) {   // set bright|nmode|nfrom|nto|sbg <value>
+  } else if (!strcmp(cmd, "set") && arg) {   // set bright|nmode|nfrom|nto|sbg|tz <value>
     char key[12] = "", val[40] = "";
     sscanf(arg, "%11s %39[^\n]", key, val);
     if (!strcmp(key, "bright")) g_set.bright = atoi(val);
@@ -202,6 +203,7 @@ static void runCommand(char* cmd) {
     else if (!strcmp(key, "nfrom")) g_set.nightFrom = atoi(val);
     else if (!strcmp(key, "nto")) g_set.nightTo = atoi(val);
     else if (!strcmp(key, "sbg")) strlcpy(g_set.saverBg, strcmp(val, "-") ? val : "", sizeof(g_set.saverBg));
+    else if (!strcmp(key, "tz")) { strlcpy(g_set.tz, val, sizeof(g_set.tz)); setenv("TZ", g_set.tz, 1); tzset(); }
     else { Serial.println("#ERR unknown setting"); return; }
     storage_save_settings();
   } else if ((!strcmp(cmd, "sdnew") || !strcmp(cmd, "sdput")) && arg) {   // sdnew <path> / sdput <path> <base64>

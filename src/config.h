@@ -12,7 +12,7 @@
 #define OTA_PASSWORD  ""          // optional: set a password to protect updates over WiFi
 
 #define NTP_SERVER    "pool.ntp.org"
-#define DEFAULT_TZ    "CET-1CEST,M3.5.0,M10.5.0/3"   // Central Europe; changeable in Settings
+#define DEFAULT_TZ    "JST-9"   // Japan; changeable in Settings (Central Europe: "CET-1CEST,M3.5.0,M10.5.0/3")
 
 #define MAX_PRINTERS  8
 
