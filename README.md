@@ -10,6 +10,8 @@ Open Deck runs **only in your own network**: no cloud, no account, no Raspberry 
 
 Hardware: **Waveshare ESP32-S3-Touch-LCD-7** (800×480 touch, ESP32-S3, 16 MB flash, 8 MB PSRAM). Install it from the browser in two minutes: **https://mateomodar.github.io/Open-Deck/**
 
+Also runs on the **M5Stack Tab5** (5" 1280×720 touch, ESP32-P4, optional NP-F550 battery): see [M5Stack Tab5](#m5stack-tab5).
+
 ![Printer overview](docs/screenshots/printers.png)
 
 | | |
@@ -45,7 +47,7 @@ Hardware: **Waveshare ESP32-S3-Touch-LCD-7** (800×480 touch, ESP32-S3, 16 MB fl
 **Overview**
 - Up to **8 printers** as cards, 4 per row, scroll for more. Hold the 6 dots on a card and drag it to change the order.
 - The **card edge color** shows the state: green printing / preparing, yellow paused, red failed, blue finished, white idle, orange wrong access code, no edge offline.
-- **Progress ring** with the **preview image** of the model (in color), time left and finish time.
+- **Progress ring** with the **preview image** of the model (in color), time left and finish time. The image is cut to the printed parts; parts about as dark (or light) as the card get a soft glow behind them, so black prints stay visible.
 - Buttons right on the card: **Resume**, **Dismiss** (finished / failed), **Edit printer** (wrong access code).
 - A **drawing of the printer** when it is idle, one per model (Bambu Lab, Creality, Prusa, Snapmaker U1, generic Klipper) or a fun one (Open Deck logo, smiley). Chosen automatically from the model, or by hand.
 
@@ -73,7 +75,7 @@ Hardware: **Waveshare ESP32-S3-Touch-LCD-7** (800×480 touch, ESP32-S3, 16 MB fl
 
 ## What you need
 
-- **Waveshare ESP32-S3-Touch-LCD-7** and a USB-C **data** cable (port labelled **UART**).
+- **Waveshare ESP32-S3-Touch-LCD-7** and a USB-C **data** cable (port labelled **UART**), or an **M5Stack Tab5** (see [M5Stack Tab5](#m5stack-tab5)).
 - Chrome or Edge on a computer (for the web installer).
 - Optional: a microSD card (FAT32) for backgrounds, preview cache and backups.
 - Per printer:
@@ -123,7 +125,44 @@ If no port shows up, install the [CH343 USB driver](https://www.wch-ic.com/downl
 
 The first build rebuilds ESP-IDF with display-optimized settings and takes **10–20 minutes**; later builds take under a minute.
 
+For the M5Stack Tab5: `pio run -e tab5 -t upload` (see [M5Stack Tab5](#m5stack-tab5)).
+
 **Windows:** some ESP-IDF paths are very long. If the build fails with path errors, run `setx PLATFORMIO_CORE_DIR C:\pio\core`, open a new terminal and build again. Keep the project out of cloud-synced folders (OneDrive, Nextcloud): `.pio/` gets several GB big.
+
+## M5Stack Tab5
+
+![Open Deck on the M5Stack Tab5](docs/screenshots/tab5-printers.png)
+
+The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi through the built-in ESP32-C6), drawn 1.5 times larger. Differences to the 7" board:
+
+- **Battery** in the top bar when an NP-F550 is inserted: level, a bolt while charging, a USB symbol when the Tab5 runs without a battery.
+- **Brightness** dims the backlight itself (the 7" board can only switch it on and off).
+- No web installer: build and upload with PlatformIO.
+
+| | |
+|---|---|
+| ![Tab5 detail page](docs/screenshots/tab5-detail.png) | **Detail page** on the Tab5 (test mode) |
+
+**Install**
+
+1. Optional: save the factory firmware first, it is overwritten: `esptool --port <port> read-flash 0 0x1000000 tab5-factory.bin` (16 MB).
+2. Connect the Tab5's USB-C port and run `pio run -e tab5 -t upload` (`-e tab5-demo`: test mode with 8 sample printers).
+
+Tested on a Tab5 with an ESP32-P4 **rev v1.0** (board `m5stack-tab5-p4`, build for chips before rev 3) with Bambu Lab X1C and A1 mini. The panel type (ILI9881C, ST7121 or ST7123) is detected by M5GFX. Not tested on the Tab5 yet: SD card, camera snapshots, Creality, Prusa and Klipper printers.
+
+**Power:** connect a USB-C power supply directly. Through a USB hub port the Tab5 restarted ("Last reset: brownout") without a battery, and did not charge the battery.
+
+**Battery runtime** on an NP-F550 labelled 2200 mAh (15.8 Wh at 7.2 V). Measured with the serial command `powertest` (battery current from the Tab5's INA226, not calibrated; two Bambu Lab printers connected, not printing). Runtime assumes 80–90 % of the label capacity is usable.
+
+| State | Power | Runtime |
+|---|---|---|
+| Overview, brightness 100 % | 2.18 W | 5.8–6.5 h |
+| Overview, brightness 70 % | 1.42 W | 8.9–10.0 h |
+| Overview, brightness 40 % | 1.17 W | 10.9–12.2 h |
+| Screensaver, brightness 100 % | 2.30 W | 5.5–6.2 h |
+| Screen off (night mode) | 0.78 W | 16.2–18.2 h |
+
+The charger (IP2326) works on its own; Open Deck only reads the battery voltage and current. Without a battery the charger holds about 8.4 V, like a full battery, so Open Deck switches charging off for 80 ms (at most every 30 s) to tell the two apart.
 
 ## First start
 
@@ -163,6 +202,7 @@ After the first install the display appears in the network as `open-deck`: `pio 
 - **Serial log:** connect USB and open a serial monitor at 115200 baud (`pio device monitor`). Every start prints why the display started (power on, crash, watchdog …) and the stored printers.
 - **Printer offline:** check the IP address (it can change with DHCP; Bambu Lab printers are followed automatically), and that printer and display are in the same network.
 - **"Wrong code":** Bambu access code or PrusaLink password is wrong (Klipper: Moonraker wants a login, enter an API key); tap **Edit printer** on the card.
+- **Tab5 restarts, the log says "Last reset: brownout":** the power supply is too weak (for example a USB hub port); see [M5Stack Tab5](#m5stack-tab5).
 - **Camera:** printers that only stream video (Bambu X1 / H2, Creality K2 / SparkX) are not supported; decoding video is too heavy for the display.
 
 ## Settings at build time (`src/config.h`)
@@ -171,7 +211,7 @@ After the first install the display appears in the network as `open-deck`: `pio 
 |---|---|
 | `OTA_HOSTNAME` | network name for updates |
 | `OTA_PASSWORD` | optional update password |
-| `DEFAULT_TZ` | time zone at first start (changeable in the settings) |
+| `DEFAULT_TZ` | time zone at first start: `JST-9` (Japan) in this fork; changeable in the settings |
 | `MAX_PRINTERS` | 8 |
 | `DEFAULT_APP_NAME` | name in the top bar (changeable in the settings) |
 | `DEBUG_MQTT` | 1 = print every printer report to the serial monitor |
@@ -184,7 +224,10 @@ The file holds no personal data: WiFi and printers are entered on the touchscree
 
 | Path | Content |
 |---|---|
-| `src/board.cpp` | RGB panel driver (double frame buffer, bounce buffers), GT911 touch, CH422G IO expander |
+| `src/board.cpp` | 7" board: RGB panel driver (double frame buffer, bounce buffers), GT911 touch, CH422G IO expander |
+| `src/board.h` | board selection, screen size, `S()` (lengths of the 800×480 layout in screen pixels: ×1.5 on the Tab5) |
+| `src/board_tab5.cpp` | M5Stack Tab5: display through M5GFX with rotation by the PPA, touch, backlight, battery |
+| `src/powertest.cpp` | Tab5: power measurement on battery (serial `powertest` / `powerlog`) |
 | `src/net.cpp` | WiFi, Bambu Lab search (SSDP), MQTT over TLS, status parsing, commands |
 | `src/creality.cpp` | Creality OS driver (WebSocket) |
 | `src/prusa.cpp`, `src/http_util.cpp` | PrusaLink driver; small HTTP client with Digest login |
@@ -213,6 +256,10 @@ Commands that can run before the picture is taken, or in any serial monitor:
 - `tab 0`–`tab 3`, `detail N`, `filament N`, `edit N`, `add`, `name`, `saver`, `close`, `scroll Y`
 - `tap X Y` (simulated touch), `mem` (memory and stack)
 - test mode: `demo 1|0`, `docs 1` (plain top bar), `hold N` (fixed sample states)
+- `thumb N` (preview image as hex lines), `set tz JST-9` (time zone)
+- Tab5: `power` (battery voltage, current, level), `probe` (charging off for 1 s: is a battery there?), `powertest` / `powerlog` (power measurement on battery, ~8 minutes; the last step switches the screen off for 90 s)
+
+On the Tab5 the port is the ESP32-P4's own USB (Serial/JTAG, e.g. `/dev/cu.usbmodem…`); `tools/screenshot.py` keeps DTR high there, because DTR low with RTS falling resets the chip. Its pictures are 1280×720.
 - `theme N`, `set bright|nmode|nfrom|nto|sbg …`, `backup`
 
 The full list is at the top of `src/serial_cmd.cpp`. Pictures are stretched to 862×480 because the panel's pixels are not square.
