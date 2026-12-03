@@ -18,6 +18,7 @@
 //   backup        write the SD backup now
 //   tap X Y [ms]  simulated finger press at X, Y (screen pixels, default 120 ms)
 //   mem           free memory and the lowest free stack of the UI task so far
+//   thumb N       the large preview image of printer slot N as hex lines (#THUMB w h, #H..., #THUMB-END)
 //   demo 1|0      switch test mode on / off (restarts)
 //   docs 1|0      plain top bar (name "Open Deck", no TEST MODE mark) until restart
 //   hold N        test mode: stop cycling, printer i shows state (i + N) % 8; "hold -1" cycles again
@@ -241,6 +242,22 @@ static void runCommand(char* cmd) {
     int x = 0, y = 0, ms = 120;
     sscanf(arg, "%d %d %d", &x, &y, &ms);
     board_fake_touch(x, y, ms);
+  }
+  else if (!strcmp(cmd, "thumb") && slotOk) {   // thumb N: large preview image as hex lines (B, G, R, A)
+    const lv_image_dsc_t& d = g_thL[n];
+    if (!g_hasThumb[n] || !d.data) { Serial.println("#ERR no preview image"); return; }
+    Serial.printf("#THUMB %u %u\n", (unsigned)d.header.w, (unsigned)d.header.h);
+    static const char* hx = "0123456789abcdef";
+    char line[2 + 256 + 2];
+    const size_t total = (size_t)d.header.w * d.header.h * 4;
+    for (size_t i = 0; i < total; i += 128) {
+      int k = 0;
+      line[k++] = '#'; line[k++] = 'H';
+      for (size_t j = i; j < i + 128 && j < total; j++) { line[k++] = hx[d.data[j] >> 4]; line[k++] = hx[d.data[j] & 15]; }
+      line[k++] = '\n';
+      Serial.write((const uint8_t*)line, k);
+    }
+    Serial.println("#THUMB-END");
   }
   else if (!strcmp(cmd, "name")) settings_name_edit();
   else if (!strcmp(cmd, "mem")) {
