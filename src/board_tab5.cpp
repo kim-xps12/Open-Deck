@@ -10,6 +10,10 @@
 //  - Each strip is copied into the panel's frame buffer by the PPA (the P4's 2D unit), which
 //    rotates it at the same time. The CPU does not touch the frame buffer. The copy runs in
 //    the background: LVGL draws the next strip into the other buffer meanwhile.
+//  - Before LVGL reuses a buffer it waits for that copy in flushWait(), at most
+//    XFER_TIMEOUT_MS. LVGL's own wait has no time limit: one missing "done" interrupt
+//    stopped the whole main loop (screen frozen, no serial answer, no restart). A copy
+//    that does not finish in time is counted, and the CPU draws the strip instead.
 //  - Screenshots (tools/screenshot.py) read the frame buffer back and turn it into landscape.
 //
 // The rotation is not hard-coded: at start M5GFX draws three pixels at the chosen
@@ -38,6 +42,16 @@ static size_t    fbBytes = 0;
 static uint16_t* shadow = nullptr;    // landscape copy of the screen (screenshots only)
 static ppa_client_handle_t ppa = nullptr;
 static bool      useSoft = false;     // no PPA: rotate with the CPU
+
+// PPA copies in flight. Every copy gets a number; the "done" interrupt stores the number
+// of the copy it belongs to, so a late interrupt of an earlier copy is not mistaken for
+// the current one.
+#define XFER_TIMEOUT_MS 200            // a 1280 x 48 strip takes well under 10 ms
+static SemaphoreHandle_t xferSem = nullptr;
+static volatile uint32_t xferSent = 0, xferDone = 0;
+static volatile bool     xferDropNext = false;   // test: ignore the next "done" interrupt
+static uint32_t xferCount = 0, xferLost = 0, xferRefused = 0, xferMaxWaitUs = 0, xferLostAt = 0;
+static struct { const uint16_t* src; int srcW, x1, y1, x2, y2; } xferLast, xferLostArea;
 
 // logical (x, y) -> panel (px, py):  px = ax*x + bx*y + cx,  py = ay*x + by*y + cy
 static int ax, bx, cx, ay, by, cy;
@@ -97,6 +111,8 @@ bool board_power(BoardPower& p) {
   static int shown = -1;
   static int8_t hasBat = -1;   // -1 not known yet
   static uint32_t lastProbe = 0;
+  const uint8_t stage = g_loopStage;
+  g_loopStage = LS_POWER;
   const float mv = M5.Power.getBatteryVoltage();
   const float ma = M5.Power.getBatteryCurrent();
   int8_t was = hasBat;
@@ -111,6 +127,7 @@ bool board_power(BoardPower& p) {
     hasBat = off >= 5500;
     Serial.printf("[power] %.0f mV, no current: charging off -> %.0f mV: %s\n", mv, off, hasBat ? "battery" : "no battery");
   }
+  g_loopStage = stage;
   if (hasBat != was || mvAvg < 0) { mvAvg = mv; maAvg = ma; shown = -1; }   // start, battery put in / taken out
   mvAvg += (mv - mvAvg) * 0.2f;
   maAvg += (ma - maAvg) * 0.3f;
@@ -235,7 +252,11 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* data) {
   static int16_t x = 0, y = 0;
   static bool down = false;
   lgfx::touch_point_t tp;
-  if (M5.Display.getTouch(&tp, 1)) {
+  const uint8_t stage = g_loopStage;
+  g_loopStage = LS_TOUCH;
+  const bool touched = M5.Display.getTouch(&tp, 1);
+  g_loopStage = stage;
+  if (touched) {
     x = constrain(tp.x, 0, SCREEN_W - 1);
     y = constrain(tp.y, 0, SCREEN_H - 1);
     down = true;
@@ -271,11 +292,14 @@ static uint32_t tRefrStart, perfRender, perfWait;
 void board_perf(uint32_t& renderUs, uint32_t& waitUs) { renderUs = perfRender; waitUs = perfWait; }
 static void refrStartCb(lv_event_t*) { tRefrStart = micros(); perfWait = 0; }
 
-// The picture on screen in landscape (for screenshots). Called from the UI task, so no
-// strip transfer is running.
+// The picture on screen in landscape (for screenshots). Called from the UI task; the last
+// strip of the last refresh can still be on its way, so it waits for that first.
+static void flushWait(lv_display_t* disp);
+
 const uint16_t* board_screen_pixels() {
   if (!shadow) shadow = (uint16_t*)heap_caps_malloc((size_t)SCREEN_W * SCREEN_H * 2, MALLOC_CAP_SPIRAM);
   if (!shadow) return nullptr;
+  flushWait(nullptr);
   esp_cache_msync(fb, fbBytes, ESP_CACHE_MSYNC_FLAG_DIR_M2C);   // the PPA wrote behind the cache
   for (int y = 0; y < SCREEN_H; y++) {
     uint16_t* d = shadow + (size_t)y * SCREEN_W;
@@ -284,9 +308,13 @@ const uint16_t* board_screen_pixels() {
   return shadow;
 }
 
-static bool ppaDone(ppa_client_handle_t, ppa_event_data_t*, void* user) {
-  lv_display_flush_ready((lv_display_t*)user);
-  return false;
+// "done" interrupt of a PPA copy (user = number of the copy)
+static bool IRAM_ATTR ppaDone(ppa_client_handle_t, ppa_event_data_t*, void* user) {
+  if (xferDropNext) { xferDropNext = false; return false; }   // test "xferlose"
+  xferDone = (uint32_t)(uintptr_t)user;
+  BaseType_t woken = pdFALSE;
+  xSemaphoreGiveFromISR(xferSem, &woken);
+  return woken == pdTRUE;
 }
 
 // panel position of the top-left corner of a logical block
@@ -311,6 +339,48 @@ static void softRotate(const uint16_t* src, int srcW, int x1, int y1, int x2, in
   uintptr_t a0 = (uintptr_t)(fb + (size_t)py * PW) & ~(uintptr_t)127;
   uintptr_t a1 = ((uintptr_t)(fb + (size_t)(py + rows) * PW) + 127) & ~(uintptr_t)127;
   esp_cache_msync((void*)a0, a1 - a0, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
+}
+
+// Wait until the last PPA copy is done (LVGL calls this before it reuses a buffer, and
+// before it starts a copy of the other buffer). Called from the UI task only.
+static void flushWait(lv_display_t*) {
+  const uint32_t want = xferSent;
+  if (xferDone == want) return;
+  const uint8_t stage = g_loopStage;
+  g_loopStage = LS_FLUSH_WAIT;
+  const uint32_t t0 = micros();
+  while (xferDone != want) {
+    // the semaphore can also hold a give from an earlier copy: then just wait again
+    if (xSemaphoreTake(xferSem, pdMS_TO_TICKS(XFER_TIMEOUT_MS)) == pdTRUE) continue;
+    if (xferDone == want) break;
+    // No "done" in time. The source strip is still untouched (LVGL waits before it
+    // reuses the buffer), so the CPU draws it. Should the PPA finish it later, it writes
+    // the same pixels.
+    xferLost++;
+    xferLostAt = millis();
+    xferLostArea = xferLast;
+    softRotate(xferLast.src, xferLast.srcW, xferLast.x1, xferLast.y1, xferLast.x2, xferLast.y2);
+    xferDone = want;
+    Serial.printf("[display] PPA copy %lu (%d,%d)-(%d,%d) not finished after %d ms (%lu of %lu copies so far); "
+                  "drawn by the CPU\n", (unsigned long)want, xferLast.x1, xferLast.y1, xferLast.x2, xferLast.y2,
+                  XFER_TIMEOUT_MS, (unsigned long)xferLost, (unsigned long)xferCount);
+    break;
+  }
+  const uint32_t us = micros() - t0;
+  if (us > xferMaxWaitUs) xferMaxWaitUs = us;
+  g_loopStage = stage;
+}
+
+void board_xfer_drop_next() { xferDropNext = true; }
+void board_ppa_enable(bool on) { useSoft = !on || !ppa; }   // test: rotate with the CPU
+
+void board_diag(char* out, size_t n) {
+  int k = snprintf(out, n, "PPA copies %lu, lost %lu, refused %lu, longest wait %lu us, in flight %d%s",
+                   (unsigned long)xferCount, (unsigned long)xferLost, (unsigned long)xferRefused,
+                   (unsigned long)xferMaxWaitUs, xferDone != xferSent, useSoft ? ", CPU rotation" : "");
+  if (xferLost && k > 0 && (size_t)k < n)
+    snprintf(out + k, n - k, " (last lost %lu s ago: (%d,%d)-(%d,%d))", (unsigned long)((millis() - xferLostAt) / 1000),
+             xferLostArea.x1, xferLostArea.y1, xferLostArea.x2, xferLostArea.y2);
 }
 
 static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
@@ -346,13 +416,20 @@ static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
       op.scale_y = 1;
       op.mirror_x = ppaMirX;
       op.mirror_y = ppaMirY;
-      op.mode = PPA_TRANS_MODE_NON_BLOCKING;   // ppaDone() reports the end to LVGL
-      op.user_data = disp;
+      op.mode = PPA_TRANS_MODE_NON_BLOCKING;   // ppaDone() reports the end, flushWait() waits for it
+      uint32_t seq = xferSent + 1;
+      if (!seq) seq = 1;   // 0 is never a copy number
+      op.user_data = (void*)(uintptr_t)seq;
+      xferLast = { src, srcW, x1, y1, x2, y2 };
+      xferSent = seq;   // before the start: the interrupt can come before ppa_do_... returns
       if (ppa_do_scale_rotate_mirror(ppa, &op) == ESP_OK) {
+        xferCount++;
         perfWait += micros() - t;
         if (lv_display_flush_is_last(disp)) perfRender = micros() - tRefrStart - perfWait;
-        return;
+        return;   // LVGL keeps "flushing" set; flushWait() waits for the copy
       }
+      xferDone = seq;   // not started (e.g. a lost copy still counts as pending in the driver)
+      xferRefused++;
     }
     if (!done) softRotate(src, srcW, x1, y1, x2, y2);
   }
@@ -414,9 +491,11 @@ void board_init() {
   lv_display_set_buffers(disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_set_flush_cb(disp, flushCb);
   if (ppa && !useSoft) {
+    xferSem = xSemaphoreCreateBinary();
     ppa_event_callbacks_t cbs = {};
     cbs.on_trans_done = ppaDone;
     ppa_client_register_event_callbacks(ppa, &cbs);
+    lv_display_set_flush_wait_cb(disp, flushWait);   // instead of LVGL's endless wait
   }
   lv_display_add_event_cb(disp, refrStartCb, LV_EVENT_REFR_START, nullptr);
 

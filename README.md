@@ -137,6 +137,7 @@ The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi thr
 
 - **Battery** in the top bar when an NP-F550 is inserted: level, a bolt while charging, a USB symbol when the Tab5 runs without a battery.
 - **Brightness** dims the backlight itself (the 7" board can only switch it on and off).
+- **Main loop watch:** if the main loop stops for 20 s (screen frozen, no answer on USB), the Tab5 restarts by itself; the next start prints what the loop was doing ("Last stop of the main loop: ..."), and the serial command `stall` shows it until power-off. A display transfer whose "done" interrupt does not come within 200 ms is drawn by the CPU instead and counted (`stall`). This happened once in a 30-minute screensaver test (after ~200,000 transfers); the PPA (the P4's 2D unit that rotates the picture) then accepted no further transfers, so the CPU rotates the picture until the next restart: a full-screen redraw takes 153 ms instead of 52–57 ms.
 - No web installer: build and upload with PlatformIO.
 
 | | |
@@ -202,6 +203,7 @@ After the first install the display appears in the network as `open-deck`: `pio 
 - **Serial log:** connect USB and open a serial monitor at 115200 baud (`pio device monitor`). Every start prints why the display started (power on, crash, watchdog …) and the stored printers.
 - **Printer offline:** check the IP address (it can change with DHCP; Bambu Lab printers are followed automatically), and that printer and display are in the same network.
 - **"Wrong code":** Bambu access code or PrusaLink password is wrong (Klipper: Moonraker wants a login, enter an API key); tap **Edit printer** on the card.
+- **Tab5 log says "Last stop of the main loop":** the main loop watch restarted the Tab5. Please report the whole line (it names what the loop was doing and which task held the shared lock).
 - **Tab5 restarts, the log says "Last reset: brownout":** the power supply is too weak (for example a USB hub port); see [M5Stack Tab5](#m5stack-tab5).
 - **Camera:** printers that only stream video (Bambu X1 / H2, Creality K2 / SparkX) are not supported; decoding video is too heavy for the display.
 
@@ -228,6 +230,7 @@ The file holds no personal data: WiFi and printers are entered on the touchscree
 | `src/board.h` | board selection, screen size, `S()` (lengths of the 800×480 layout in screen pixels: ×1.5 on the Tab5) |
 | `src/board_tab5.cpp` | M5Stack Tab5: display through M5GFX with rotation by the PPA, touch, backlight, battery |
 | `src/powertest.cpp` | Tab5: power measurement on battery (serial `powertest` / `powerlog`) |
+| `src/loop_watch.cpp` | Tab5: restarts the board when the main loop stops, and reports where it stopped |
 | `src/net.cpp` | WiFi, Bambu Lab search (SSDP), MQTT over TLS, status parsing, commands |
 | `src/creality.cpp` | Creality OS driver (WebSocket) |
 | `src/prusa.cpp`, `src/http_util.cpp` | PrusaLink driver; small HTTP client with Digest login |
@@ -257,6 +260,8 @@ Commands that can run before the picture is taken, or in any serial monitor:
 - `tap X Y` (simulated touch), `mem` (memory and stack)
 - test mode: `demo 1|0`, `docs 1` (plain top bar), `hold N` (fixed sample states)
 - `thumb N` (preview image as hex lines), `set tz JST-9` (time zone)
+- `stall` (main loop watch: display transfer counters, last stop of the main loop), `bench` (10 full-screen redraws: time per redraw)
+- Tab5 tests: `xferlose` (ignore the next "transfer done" interrupt: the wait gives up after 200 ms and the CPU draws the strip), `stalltest` (stop the main loop: the watch restarts the Tab5 after 20 s), `ppa 0|1` (rotate with the CPU instead of the PPA)
 - Tab5: `power` (battery voltage, current, level), `probe` (charging off for 1 s: is a battery there?), `powertest` / `powerlog` (power measurement on battery, ~8 minutes; the last step switches the screen off for 90 s)
 
 On the Tab5 the port is the ESP32-P4's own USB (Serial/JTAG, e.g. `/dev/cu.usbmodem…`); `tools/screenshot.py` keeps DTR high there, because DTR low with RTS falling resets the chip. Its pictures are 1280×720.

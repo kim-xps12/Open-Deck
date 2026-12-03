@@ -194,6 +194,16 @@ int http_request(const char* ip, uint16_t port, const char* method, const char* 
                  const char* pass, uint8_t* out, size_t max, size_t* outLen, char* ctype, size_t ctypeLen,
                  uint32_t timeoutMs = 5000);
 
+// ---- OpenDeck.ino ----
+void redraw_bench(const char* what);   // 10 full-screen redraws, prints the time per redraw
+
+// ---- loop_watch.cpp ----
+void loop_watch_start();          // after setup: watch task (Tab5)
+void loop_watch_boot_report();    // after the reset reason: the last stop of the main loop
+void loop_watch_feed();           // long normal work inside one loop round (screenshot transfer)
+void loop_watch_pause(bool on);   // firmware update over WiFi
+void loop_watch_info();           // serial "stall"
+
 // ---- net.cpp ----
 void net_start();
 void net_command(uint8_t slot, const char* json);

@@ -66,6 +66,7 @@ static void otaSetup() {
   ArduinoOTA.setHostname(OTA_HOSTNAME);
   if (OTA_PASSWORD[0]) ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
+    loop_watch_pause(true);   // the whole upload runs inside one loop round
     otaBox = ui_box(lv_layer_sys(), 0, 0, SCREEN_W, SCREEN_H);
     lv_obj_set_style_bg_color(otaBox, C_BG, 0);
     lv_obj_set_style_bg_opa(otaBox, LV_OPA_COVER, 0);
@@ -83,6 +84,7 @@ static void otaSetup() {
     }
   });
   ArduinoOTA.onError([](ota_error_t) {
+    loop_watch_pause(false);
     if (otaBox) lv_obj_delete(otaBox);
     otaBox = nullptr;
     otaLbl = nullptr;
@@ -90,11 +92,26 @@ static void otaSetup() {
   ArduinoOTA.begin();
 }
 
+// drawing speed: 10 full-screen redraws (what scrolling costs at most); also serial "bench"
+void redraw_bench(const char* what) {
+  uint32_t t0 = millis();
+  for (int i = 0; i < 10; i++) {
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(nullptr);
+  }
+  uint32_t ms = (millis() - t0) / 10;
+  uint32_t r, w;
+  board_perf(r, w);
+  Serial.printf("Redraw %-12s %lu ms, render %lu us, swap+wait %lu us\n", what, (unsigned long)ms, (unsigned long)r,
+                (unsigned long)w);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println("\nOpen Deck " FW_VERSION);
   reportLastCrash();
+  loop_watch_boot_report();
   mbedtls_platform_set_calloc_free(tlsCalloc, tlsFree);
 
   storage_load();
@@ -111,25 +128,14 @@ void setup() {
   ui_init();
   lv_timer_handler();
   board_backlight(true);
-  {   // drawing speed: full-screen redraws (what scrolling costs at most)
-    auto bench = [](const char* what) {
-      uint32_t t0 = millis();
-      for (int i = 0; i < 10; i++) {
-        lv_obj_invalidate(lv_screen_active());
-        lv_refr_now(nullptr);
-      }
-      uint32_t ms = (millis() - t0) / 10;
-      uint32_t r, w;
-      board_perf(r, w);
-      Serial.printf("Redraw %-12s %lu ms, render %lu us, swap+wait %lu us\n", what, (unsigned long)ms, (unsigned long)r,
-                    (unsigned long)w);
-    };
-    bench("full");
+  {
+    redraw_bench("full");
     lv_obj_t* scr = lv_screen_active();
     uint32_t n = 0;
     for (uint32_t i = 0; i < n; i++) lv_obj_remove_flag(lv_obj_get_child(scr, i), LV_OBJ_FLAG_HIDDEN);
   }
 
+  loop_watch_start();
   if (g_demo) {
     demo_tick();
     Serial.println("TEST MODE: all states cycle every 5 s");
@@ -156,7 +162,10 @@ void setup() {
 void loop() {
   static uint32_t lastTick = 0;
   static bool otaUp = false;
+  g_loopBeat++;          // loop_watch.cpp: a round that does not end is reported
+  g_loopStage = LS_LVGL;
   lv_timer_handler();
+  g_loopStage = LS_SERIAL;
   serial_cmd_poll();   // screenshots / navigation over USB (tools/screenshot.py)
 #if BOARD_TAB5
   void powertest_tick();
@@ -164,11 +173,14 @@ void loop() {
 #endif
   if (millis() - lastTick >= 200) {
     lastTick = millis();
+    g_loopStage = LS_UI;
     ui_tick();
   }
   static uint32_t lastDemo = 0;
+  g_loopStage = LS_DEMO;
   if (g_demo && !demo_held() && millis() - lastDemo >= 5000) { lastDemo = millis(); demo_tick(); }
   static uint32_t lastSync = 0;
+  g_loopStage = LS_LOG;
   if (millis() - lastSync >= 10000) {   // display sync diagnostics
     lastSync = millis();
     int32_t b, mn, mx;
@@ -176,9 +188,11 @@ void loop() {
     Serial.printf("[display] sync base %ld, range %ld..%ld cycles, corrections %lu, UI stack free %u\n", (long)b,
                   (long)mn, (long)mx, (unsigned long)board_resync_count(), (unsigned)uxTaskGetStackHighWaterMark(nullptr));
   }
+  g_loopStage = LS_OTA;
   if (WiFi.status() == WL_CONNECTED) {
     if (!otaUp) { otaSetup(); otaUp = true; }
     ArduinoOTA.handle();
   }
+  g_loopStage = LS_IDLE;
   delay(4);
 }
