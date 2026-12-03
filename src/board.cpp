@@ -426,4 +426,5 @@ void board_init() {
 
 void board_brightness(uint8_t) {}   // the backlight of this board cannot be dimmed
 const char* board_name() { return "Waveshare ESP32-S3-Touch-LCD-7"; }
+bool board_power(BoardPower&) { return false; }   // no battery on this board
 #endif

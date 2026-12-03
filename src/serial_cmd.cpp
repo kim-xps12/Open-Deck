@@ -19,6 +19,8 @@
 //   backup        write the SD backup now
 //   tap X Y [ms]  simulated finger press at X, Y (screen pixels, default 120 ms)
 //   mem           free memory and the lowest free stack of the UI task so far
+//   power         battery voltage, current and level (Tab5)
+//   probe         Tab5: charging off for 1 s, battery voltage every 50 ms (battery present?)
 //   thumb N       the large preview image of printer slot N as hex lines (#THUMB w h, #H..., #THUMB-END)
 //   demo 1|0      switch test mode on / off (restarts)
 //   docs 1|0      plain top bar (name "Open Deck", no TEST MODE mark) until restart
@@ -261,6 +263,15 @@ static void runCommand(char* cmd) {
     }
     Serial.println("#THUMB-END");
   }
+  else if (!strcmp(cmd, "power")) {   // battery: voltage, current, level
+    BoardPower pw = {};
+    if (!board_power(pw)) { Serial.println("#ERR no battery measurement on this board"); return; }
+    Serial.printf("#POWER %d mV, %d mA, %d %%, battery %d, charging %d, external %d\n", pw.mv, pw.ma, pw.percent,
+                  pw.battery, pw.charging, pw.external);
+  }
+#if BOARD_TAB5
+  else if (!strcmp(cmd, "probe")) { void board_power_probe(); board_power_probe(); }
+#endif
   else if (!strcmp(cmd, "name")) settings_name_edit();
   else if (!strcmp(cmd, "mem")) {
     Serial.printf("#MEM internal %u (largest %u), PSRAM %u (largest %u), loop stack free %u\n",

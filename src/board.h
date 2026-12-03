@@ -41,3 +41,15 @@ void board_fake_touch(int x, int y, uint32_t ms);   // simulated finger press (s
 const uint16_t* board_screen_pixels();   // RGB565 picture on screen (call from the UI task)
 void board_sync_info(int32_t& baseline, int32_t& minD, int32_t& maxD);   // timing (CPU cycles) since last call   // how often a shifted picture was corrected (diagnostics)
 const char* board_name();        // for the serial log and the About box
+
+// Power supply (Tab5: NP-F550 battery, measured by the INA226; the charger IP2326 works
+// on its own). Call from the UI task, every few seconds.
+struct BoardPower {
+  bool    battery;    // a battery is connected
+  bool    charging;   // current flows into the battery
+  bool    external;   // powered from USB (charging, battery full, or no battery)
+  int8_t  percent;    // 0-100, -1 = unknown
+  int16_t mv;         // battery voltage (whole pack)
+  int16_t ma;         // + charging, - discharging
+};
+bool board_power(BoardPower& p);   // false: this board has no battery

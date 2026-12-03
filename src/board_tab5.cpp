@@ -68,6 +68,76 @@ void board_brightness(uint8_t percent) {
   if (blOn) M5.Display.setBrightness(blLevel);
 }
 
+// ---------------------------------------------------------------------
+//  Battery: NP-F550 (2 Li-ion cells in series). The charger (IP2326) charges on its own;
+//  the INA226 measures the pack voltage and the battery current.
+//   - level: from the cell voltage with a Li-ion open-circuit curve (smoothed). While
+//     charging the voltage is higher, so the level reads high then.
+//   - charging: more than 25 mA flow into the battery.
+//   - external power: charging, or the battery gives less than 100 mA (on its own it has
+//     to carry the whole board, several hundred mA).
+//   - battery present? Without a battery the charger keeps its output at about 8.4 V, so a
+//     missing battery looks like a full one (measured: 8.36 V, 0 mA). A current means a
+//     battery; below 5.5 V there is none. Otherwise charging is switched off for 80 ms:
+//     without a battery the voltage falls below 3.4 V within 50 ms (measured), a battery
+//     holds it. At most every 30 s.
+// ---------------------------------------------------------------------
+static int cellPercent(float mvCell) {
+  static const int16_t MV[] = { 3300, 3500, 3600, 3650, 3700, 3750, 3800, 3850, 3900, 3950, 4000, 4100, 4200 };
+  static const int8_t PCT[] = { 0, 4, 9, 15, 24, 34, 45, 55, 64, 72, 79, 90, 100 };
+  if (mvCell <= MV[0]) return 0;
+  for (int i = 1; i < (int)(sizeof(MV) / sizeof(MV[0])); i++)
+    if (mvCell <= MV[i]) return PCT[i - 1] + (int)((mvCell - MV[i - 1]) * (PCT[i] - PCT[i - 1]) / (MV[i] - MV[i - 1]));
+  return 100;
+}
+
+bool board_power(BoardPower& p) {
+  static float mvAvg = -1, maAvg = 0;
+  static bool charging = false;
+  static int shown = -1;
+  static int8_t hasBat = -1;   // -1 not known yet
+  static uint32_t lastProbe = 0;
+  const float mv = M5.Power.getBatteryVoltage();
+  const float ma = M5.Power.getBatteryCurrent();
+  int8_t was = hasBat;
+  if (fabsf(ma) > 5) hasBat = 1;
+  else if (mv < 5500) hasBat = 0;
+  else if (hasBat < 0 || millis() - lastProbe > 30000) {
+    lastProbe = millis();
+    M5.Power.setBatteryCharge(false);
+    delay(80);
+    const float off = M5.Power.getBatteryVoltage();
+    M5.Power.setBatteryCharge(true);
+    hasBat = off >= 5500;
+    Serial.printf("[power] %.0f mV, no current: charging off -> %.0f mV: %s\n", mv, off, hasBat ? "battery" : "no battery");
+  }
+  if (hasBat != was || mvAvg < 0) { mvAvg = mv; maAvg = ma; shown = -1; }   // start, battery put in / taken out
+  mvAvg += (mv - mvAvg) * 0.2f;
+  maAvg += (ma - maAvg) * 0.3f;
+  p.mv = (int16_t)mvAvg;
+  p.ma = (int16_t)maAvg;
+  p.battery = hasBat == 1;
+  if (maAvg > 25) charging = true;
+  else if (maAvg < 10) charging = false;
+  p.charging = p.battery && charging;
+  p.external = !p.battery || p.charging || maAvg > -100;
+  int pct = p.battery ? cellPercent(mvAvg / 2) : -1;
+  if (shown < 0 || pct < 0 || abs(pct - shown) >= 2) shown = pct;   // no flicker between two values
+  p.percent = (int8_t)shown;
+  return true;
+}
+
+// test: charging off for 1 s, battery voltage every 50 ms (serial "probe")
+void board_power_probe() {
+  for (int i = 0; i < 30; i++) {
+    if (i == 4) M5.Power.setBatteryCharge(false);
+    if (i == 24) M5.Power.setBatteryCharge(true);
+    Serial.printf("#PROBE %4d ms %s %5d mV %5d mA\n", i * 50, (i >= 4 && i < 24) ? "off" : "on ",
+                  (int)M5.Power.getBatteryVoltage(), (int)M5.Power.getBatteryCurrent());
+    delay(50);
+  }
+}
+
 void board_sd_select(bool) {}                 // the SD card has its own chip select pin
 void board_resync() {}                         // DSI video stream: nothing to re-align
 uint32_t board_resync_count() { return 0; }

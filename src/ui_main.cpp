@@ -149,6 +149,65 @@ void ui_set_title(const char*, bool) {}
 static void tabCb(lv_event_t* e) { ui_show_tab((Tab)(intptr_t)lv_event_get_user_data(e)); }
 static void gearCb(lv_event_t*) { ui_show_tab(TAB_SETTINGS); }
 
+// ---------------------------------------------------------------------
+//  Battery in the top bar (Tab5): outline with a fill for the level, the percentage next
+//  to it; a bolt and a green fill while charging, red at 15 % and below; a USB symbol
+//  when the display runs without a battery.
+// ---------------------------------------------------------------------
+static lv_obj_t *batBox = nullptr, *batBody, *batFill, *batTip, *batBolt, *batPct, *batUsb;
+#define BAT_W  S(24)   // outline
+#define BAT_H  S(13)
+#define BAT_B  S(2)    // outline width
+#define BAT_IN (BAT_B + S(1))   // fill inset
+
+static void buildBattery(lv_obj_t* parent) {
+  batBox = ui_box(parent, 0, 0, S(88), TOP_H);
+  batBolt = ui_label(batBox, I20, C_RUN, ICO_BOLT);
+  lv_obj_align(batBolt, LV_ALIGN_LEFT_MID, 0, 0);
+  batBody = ui_box(batBox, S(16), (TOP_H - BAT_H) / 2, BAT_W, BAT_H);
+  lv_obj_set_style_border_width(batBody, BAT_B, 0);
+  lv_obj_set_style_border_color(batBody, C_TEXT, 0);
+  lv_obj_set_style_radius(batBody, S(3), 0);
+  batFill = ui_box(batBody, BAT_IN - BAT_B, BAT_IN - BAT_B, 0, BAT_H - 2 * BAT_IN);
+  lv_obj_set_style_radius(batFill, S(1), 0);
+  lv_obj_set_style_bg_opa(batFill, LV_OPA_COVER, 0);
+  batTip = ui_box(batBox, S(16) + BAT_W, (TOP_H - S(5)) / 2, S(2), S(5));
+  lv_obj_set_style_bg_color(batTip, C_TEXT, 0);
+  lv_obj_set_style_bg_opa(batTip, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(batTip, S(1), 0);
+  batPct = ui_label(batBox, S14, C_TEXT, "");
+  lv_obj_align(batPct, LV_ALIGN_LEFT_MID, S(16) + BAT_W + S(6), 0);
+  batUsb = ui_label(batBox, I24, C_TEXT, ICO_USB);
+  lv_obj_align(batUsb, LV_ALIGN_RIGHT_MID, 0, 0);
+}
+
+static void batteryTick(bool now) {
+  static uint32_t last = 0;
+  if (!batBox || (!now && millis() - last < 2000)) return;
+  last = millis();
+  BoardPower p;
+  if (!board_power(p)) return;
+  auto show = [](lv_obj_t* o, bool on) {
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  };
+  const bool bat = p.battery && p.percent >= 0;
+  show(batUsb, !bat);
+  show(batBody, bat);
+  show(batTip, bat);
+  show(batPct, bat);
+  show(batBolt, bat && p.charging);
+  if (!bat) return;
+  const int inner = BAT_W - 2 * BAT_IN;
+  lv_obj_set_width(batFill, max(p.percent > 0 ? S(2) : 0, inner * p.percent / 100));
+  lv_color_t c = p.charging ? C_RUN : (p.percent <= 15 ? C_RED : C_TEXT);
+  lv_obj_set_style_bg_color(batFill, c, 0);
+  char b[8];
+  snprintf(b, sizeof(b), "%d%%", p.percent);
+  ui_set_text(batPct, b);
+  lv_obj_set_style_text_color(batPct, p.percent <= 15 && !p.charging ? C_RED : C_TEXT, 0);
+}
+
 static void buildTop(lv_obj_t* scr) {
   lv_obj_t* t = ui_box(scr, 0, 0, SCREEN_W, TOP_H);
   lv_obj_set_style_bg_color(t, C_SIDEBAR, 0);
@@ -193,6 +252,21 @@ static void buildTop(lv_obj_t* scr) {
 
   titleRight = ui_box(t, 0, 0, S(1), S(1));   // page buttons now live in the pages themselves
   lv_obj_add_flag(titleRight, LV_OBJ_FLAG_HIDDEN);
+
+  BoardPower pw;
+  if (board_power(pw)) {   // boards with a battery: moon - battery - WiFi - clock - gear, right to left
+    buildBattery(t);
+    lv_obj_set_width(timeLbl, S(64));   // fixed: nothing moves when the minutes change
+    lv_obj_set_style_text_align(timeLbl, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_update_layout(t);
+    lv_obj_t* order[5] = { gearBtn, timeLbl, wifiIco, batBox, saverBtn };
+    int x = S(10);
+    for (int i = 0; i < 5; i++) {
+      lv_obj_align(order[i], LV_ALIGN_RIGHT_MID, -x, 0);
+      x += lv_obj_get_width(order[i]) + S(8);
+    }
+    batteryTick(true);
+  }
 }
 
 void ui_show_tab(Tab t) {
@@ -423,5 +497,6 @@ void ui_tick() {
   setup_tick();
   saverTick();
   brightnessTick();
+  batteryTick(false);
   backup_tick();
 }

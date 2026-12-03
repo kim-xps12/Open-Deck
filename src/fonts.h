@@ -18,6 +18,8 @@ void fonts_init();
 #define ICO_SAVER        "\xEE\xA9\x86"   // nights_stay (moon): open the screensaver
 #define ICO_SD           "\xEE\x98\xA3"   // sd_card
 #define ICO_BAR_CHART    "\xEE\x89\x8B"   // insert_chart (statistics)
+#define ICO_USB          "\xEE\x87\xA0"   // usb: powered over USB, no battery
+#define ICO_BOLT         "\xEE\xA8\x8B"   // bolt: battery is charging
 
 // Material Icons code points (UTF-8 via \u escapes)
 #define ICO_ADD          ""
