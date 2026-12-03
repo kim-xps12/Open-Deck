@@ -495,6 +495,10 @@ void ui_tick() {
   }
 
   setup_tick();
+#if BOARD_TAB5
+  extern bool g_powerTest;
+  if (g_powerTest) return;   // power measurement sets brightness and screensaver itself
+#endif
   saverTick();
   brightnessTick();
   batteryTick(false);

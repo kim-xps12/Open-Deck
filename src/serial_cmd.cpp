@@ -21,6 +21,8 @@
 //   mem           free memory and the lowest free stack of the UI task so far
 //   power         battery voltage, current and level (Tab5)
 //   probe         Tab5: charging off for 1 s, battery voltage every 50 ms (battery present?)
+//   powertest     Tab5: power measurement on battery (pull USB when asked), ~8 min
+//   powerlog      Tab5: results of the power measurement
 //   thumb N       the large preview image of printer slot N as hex lines (#THUMB w h, #H..., #THUMB-END)
 //   demo 1|0      switch test mode on / off (restarts)
 //   docs 1|0      plain top bar (name "Open Deck", no TEST MODE mark) until restart
@@ -271,6 +273,8 @@ static void runCommand(char* cmd) {
   }
 #if BOARD_TAB5
   else if (!strcmp(cmd, "probe")) { void board_power_probe(); board_power_probe(); }
+  else if (!strcmp(cmd, "powertest")) { void powertest_start(); powertest_start(); }
+  else if (!strcmp(cmd, "powerlog")) { void powertest_log(); powertest_log(); }
 #endif
   else if (!strcmp(cmd, "name")) settings_name_edit();
   else if (!strcmp(cmd, "mem")) {

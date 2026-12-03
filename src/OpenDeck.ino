@@ -158,6 +158,10 @@ void loop() {
   static bool otaUp = false;
   lv_timer_handler();
   serial_cmd_poll();   // screenshots / navigation over USB (tools/screenshot.py)
+#if BOARD_TAB5
+  void powertest_tick();
+  powertest_tick();    // power measurement on battery (serial "powertest")
+#endif
   if (millis() - lastTick >= 200) {
     lastTick = millis();
     ui_tick();
