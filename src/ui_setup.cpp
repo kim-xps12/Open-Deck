@@ -354,7 +354,7 @@ static void buildPics() {
     lv_obj_align(img, LV_ALIGN_TOP_MID, 0, S(5));
     lv_obj_remove_flag(img, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t* l = ui_label(t, F11, i == PIC_AUTO ? C_DIM : C_TEXT, printer_pic_name(i));
-    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    ui_label_one_line(l);
     lv_obj_set_width(l, tw - S(6));
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -S(5));

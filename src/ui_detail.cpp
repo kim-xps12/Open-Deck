@@ -232,7 +232,7 @@ void detail_open(uint8_t s) {
   dJob = ui_label(tile, S14, C_TEXT, "");
   lv_obj_set_pos(dJob, S(12), S(236));
   lv_obj_set_width(dJob, S(276));
-  lv_label_set_long_mode(dJob, LV_LABEL_LONG_DOT);
+  ui_label_one_line(dJob);
   lv_obj_t* back = ui_icon_button(tile, ICO_ARROW_BACK, I28, C_TEXT);
   lv_obj_set_pos(back, S(8), S(8));
   lv_obj_set_size(back, S(48), S(48));

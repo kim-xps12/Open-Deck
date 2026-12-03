@@ -264,7 +264,7 @@ static void historyStats(lv_obj_t* parent) {
   l = ui_label(box, F12, C_DIM, b);
   lv_obj_set_pos(l, S(12), S(32));
   lv_obj_set_width(l, CONTENT_W - S(24) - S(182) - S(24));
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  ui_label_one_line(l);
 }
 
 void page_history_build(lv_obj_t* parent) {
@@ -336,7 +336,7 @@ void page_history_build(lv_obj_t* parent) {
     lv_obj_t* nm = ui_label(row, B16, C_TEXT, r.name);
     lv_obj_set_pos(nm, S(80), S(12));
     lv_obj_set_width(nm, S(480));
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+    ui_label_one_line(nm);
     char sub[96], when[24], dur[16] = "";
     time_t e = r.end;
     struct tm t;

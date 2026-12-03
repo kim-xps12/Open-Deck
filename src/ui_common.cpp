@@ -8,6 +8,13 @@ lv_obj_t* ui_label(lv_obj_t* parent, const lv_font_t* f, lv_color_t c, const cha
   return l;
 }
 
+// One line, cut with "..." when too long. LVGL only cuts a label whose height is fixed;
+// with the default (height = content) it wraps into more lines instead.
+void ui_label_one_line(lv_obj_t* l) {
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
+}
+
 lv_obj_t* ui_box(lv_obj_t* parent, int x, int y, int w, int h) {
   lv_obj_t* o = lv_obj_create(parent);
   lv_obj_remove_style_all(o);

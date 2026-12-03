@@ -252,11 +252,11 @@ static void buildCard(uint8_t s, int pos) {
   c.name = ui_label(k, B20, C_TEXT, "");
   lv_obj_set_pos(c.name, S(16), S(30));
   lv_obj_set_width(c.name, CARD_W - S(84));
-  lv_label_set_long_mode(c.name, LV_LABEL_LONG_DOT);
+  ui_label_one_line(c.name);
   c.state = ui_label(k, S14, C_DIM, "");
   lv_obj_set_pos(c.state, S(16), S(58));
   lv_obj_set_width(c.state, CARD_W - S(32));
-  lv_label_set_long_mode(c.state, LV_LABEL_LONG_DOT);
+  ui_label_one_line(c.state);
   c.wifi = ui_label(k, I20, C_TEXT, ICO_WIFI);
   lv_obj_set_pos(c.wifi, CARD_W - S(64), S(32));
   c.more = ui_icon_button(k, ICO_MORE_VERT, I24, C_TEXT);

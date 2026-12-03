@@ -93,6 +93,7 @@ void ui_set_text(lv_obj_t* label, const char* text);      // only redraws when t
 
 // ---- helpers (ui_common.cpp) ----
 lv_obj_t* ui_label(lv_obj_t* parent, const lv_font_t* f, lv_color_t c, const char* text);
+void      ui_label_one_line(lv_obj_t* label);   // one line, "..." when too long
 lv_obj_t* ui_box(lv_obj_t* parent, int x, int y, int w, int h);   // plain container, no style
 lv_obj_t* ui_panel(lv_obj_t* parent, int x, int y, int w, int h); // flat grey panel
 lv_obj_t* ui_button(lv_obj_t* parent, const char* text, lv_color_t col, bool filled);

@@ -156,7 +156,7 @@ static void buildTop(lv_obj_t* scr) {
 
   appLbl = ui_label(t, B18, C_TEXT, g_set.appName);
   lv_obj_set_width(appLbl, S(236));
-  lv_label_set_long_mode(appLbl, LV_LABEL_LONG_DOT);
+  ui_label_one_line(appLbl);
   lv_obj_align(appLbl, LV_ALIGN_LEFT_MID, S(18), 0);
 
   static const char* const names[3] = { "Printers", "Filament", "History" };

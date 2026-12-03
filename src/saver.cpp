@@ -378,7 +378,7 @@ static void updatePills(bool force) {
     lv_obj_t* nm = ui_label(p, S14, lv_color_white(), g_snapCfg[s].name);
     lv_obj_set_pos(nm, S(28), pct ? S(6) : S(14));
     lv_obj_set_width(nm, pct ? S(90) : pw - S(40));
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+    ui_label_one_line(nm);
     if (pct) {
       char b[12];
       snprintf(b, sizeof(b), "%d%%", g_snap[s].percent);
