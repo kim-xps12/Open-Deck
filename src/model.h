@@ -6,6 +6,7 @@
 #include <freertos/semphr.h>
 #include <math.h>
 #include "config.h"
+#include "board.h"   // screen size, UI scale S(), pixel aspect
 
 enum JobState : uint8_t { ST_UNKNOWN, ST_IDLE, ST_PREPARE, ST_RUNNING, ST_PAUSE, ST_FINISH, ST_FAILED };
 enum ConnState : uint8_t { CONN_NONE, CONN_OFFLINE, CONN_CONNECTING, CONN_ONLINE, CONN_AUTH };
@@ -201,12 +202,13 @@ bool net_wifi_connected();
 // ---- thumb.cpp ----
 // The 7" panel's pixels are not square: 154.2 x 85.9 mm for 800 x 480 pixels, so a pixel is
 // 0.193 mm wide but only 0.179 mm high. Round things and images are drawn this much narrower.
-#define PIX_ASPECT 0.9286f
+// (Tab5: square pixels, 1.0; see board.h)
+#define PIX_ASPECT BOARD_PIX_ASPECT
 #define TW(h) ((int)((h) * PIX_ASPECT + 0.5f))   // width in pixels that looks as wide as h is high
 
-#define THUMB_S 92     // inside the progress ring
-#define THUMB_F 150    // finished card
-#define THUMB_L 210
+#define THUMB_S S(92)     // inside the progress ring
+#define THUMB_F S(150)    // finished card
+#define THUMB_L S(210)
 void thumb_start();
 // UI side: returns true when a new image set is ready for this slot.
 // small/large are ARGB8888 buffers (PSRAM) owned by the caller afterwards; either may be null (= no image).

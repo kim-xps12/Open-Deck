@@ -4,6 +4,8 @@
 //   Text:  Inter Medium / SemiBold / Bold, Latin subset (SIL Open Font License)
 //   Icons: Google Material Icons (Apache License 2.0)
 // Every text font falls back to the icon font, so icons can sit inside text.
+// The names give the size on the 800 x 480 layout; on the Tab5 they are drawn 1.5 times
+// larger (S() in board.h), e.g. B24 is 36 px there.
 #include <lvgl.h>
 
 extern const lv_font_t *F11, *F12, *F14, *F16;          // Medium (body text)

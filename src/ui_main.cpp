@@ -155,24 +155,24 @@ static void buildTop(lv_obj_t* scr) {
   lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
 
   appLbl = ui_label(t, B18, C_TEXT, g_set.appName);
-  lv_obj_set_width(appLbl, 236);
+  lv_obj_set_width(appLbl, S(236));
   lv_label_set_long_mode(appLbl, LV_LABEL_LONG_DOT);
-  lv_obj_align(appLbl, LV_ALIGN_LEFT_MID, 18, 0);
+  lv_obj_align(appLbl, LV_ALIGN_LEFT_MID, S(18), 0);
 
   static const char* const names[3] = { "Printers", "Filament", "History" };
   for (int i = 0; i < 3; i++) {
     lv_obj_t* b = lv_button_create(t);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, 100, TOP_H);
-    lv_obj_set_pos(b, 266 + i * 102, 0);
+    lv_obj_set_size(b, S(100), TOP_H);
+    lv_obj_set_pos(b, S(266) + i * S(102), 0);
     lv_obj_set_style_bg_color(b, C_PRESSED, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_add_event_cb(b, tabCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     tabLbl[i] = ui_label(b, S16, C_DIM, names[i]);
     lv_obj_center(tabLbl[i]);
-    tabLine[i] = ui_box(b, 20, TOP_H - 4, 60, 4);
-    lv_obj_set_style_radius(tabLine[i], 2, 0);
+    tabLine[i] = ui_box(b, S(20), TOP_H - S(4), S(60), S(4));
+    lv_obj_set_style_radius(tabLine[i], S(2), 0);
     lv_obj_set_style_bg_color(tabLine[i], C_GREEN, 0);
     lv_obj_set_style_bg_opa(tabLine[i], LV_OPA_COVER, 0);
     tabBtn[i] = b;
@@ -180,18 +180,18 @@ static void buildTop(lv_obj_t* scr) {
 
   // screensaver now (stays until the screen is touched)
   lv_obj_t* saverBtn = ui_icon_button(t, ICO_SAVER, I24, C_TEXT);
-  lv_obj_align(saverBtn, LV_ALIGN_RIGHT_MID, -176, 0);
+  lv_obj_align(saverBtn, LV_ALIGN_RIGHT_MID, -S(176), 0);
   lv_obj_add_event_cb(saverBtn, [](lv_event_t*) { saver_preview(); }, LV_EVENT_CLICKED, nullptr);
 
   wifiIco = ui_label(t, I24, C_TEXT, ICO_WIFI);
-  lv_obj_align(wifiIco, LV_ALIGN_RIGHT_MID, -136, 0);
+  lv_obj_align(wifiIco, LV_ALIGN_RIGHT_MID, -S(136), 0);
   timeLbl = ui_label(t, B20, C_TEXT, "--:--");
-  lv_obj_align(timeLbl, LV_ALIGN_RIGHT_MID, -62, 0);
+  lv_obj_align(timeLbl, LV_ALIGN_RIGHT_MID, -S(62), 0);
   gearBtn = ui_icon_button(t, ICO_SETTINGS, I28, C_TEXT);
-  lv_obj_align(gearBtn, LV_ALIGN_RIGHT_MID, -10, 0);
+  lv_obj_align(gearBtn, LV_ALIGN_RIGHT_MID, -S(10), 0);
   lv_obj_add_event_cb(gearBtn, gearCb, LV_EVENT_CLICKED, nullptr);
 
-  titleRight = ui_box(t, 0, 0, 1, 1);   // page buttons now live in the pages themselves
+  titleRight = ui_box(t, 0, 0, S(1), S(1));   // page buttons now live in the pages themselves
   lv_obj_add_flag(titleRight, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -266,10 +266,10 @@ static void saverTick() {
 }
 
 // ---------------------------------------------------------------------
-//  Brightness and night mode. The backlight of this board is only on / off, so
+//  Brightness and night mode. The backlight of the 7" board is only on / off, so
 //  "darker" is a black layer with some transparency over everything (it does not
-//  catch touches). Night mode "screen off" switches the backlight off; a touch turns
-//  it on again for 30 seconds.
+//  catch touches); on the Tab5 the backlight itself is dimmed. Night mode "screen off"
+//  switches the backlight off; a touch turns it on again for 30 seconds.
 // ---------------------------------------------------------------------
 static lv_obj_t* dimLayer = nullptr;
 
@@ -288,8 +288,12 @@ static void brightnessTick() {
   bool night = ui_night_now();
   int bright = constrain((int)g_set.bright, 40, 100);
   if (night && g_set.nightMode == 1) bright = min(bright, 35);   // night: darker
+#if BOARD_HAS_DIMMING   // Tab5: the backlight itself is dimmed (PWM), no layer needed
+  board_brightness((uint8_t)bright);
+#else
   lv_opa_t opa = (lv_opa_t)((100 - bright) * 255 / 100);
   if (lv_obj_get_style_bg_opa(dimLayer, 0) != opa) lv_obj_set_style_bg_opa(dimLayer, opa, 0);
+#endif
   // night: screen off unless touched in the last 30 s
   bool want = !(night && g_set.nightMode == 2 && lv_display_get_inactive_time(nullptr) > 30000);
   if (want != board_backlight_on()) {
@@ -314,7 +318,7 @@ void ui_init() {
   lv_obj_set_size(content, CONTENT_W, CONTENT_H);
   lv_obj_set_scroll_dir(content, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_style_pad_bottom(content, 12, 0);
+  lv_obj_set_style_pad_bottom(content, S(12), 0);
   saver_build();
   // brightness layer: on top of everything, transparent for touches
   dimLayer = ui_box(lv_layer_sys(), 0, 0, SCREEN_W, SCREEN_H);

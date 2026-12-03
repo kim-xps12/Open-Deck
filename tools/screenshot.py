@@ -7,8 +7,9 @@ usage:
 Commands: see src/serial_cmd.cpp (tab N, detail N, filament N, close, saver, demo 1|0).
 Needs pyserial (pip install pyserial). Only Python's standard library otherwise.
 
-The panel's pixels are about 7 % wider than high, so the picture is stretched to
+The 7" panel's pixels are about 7 % wider than high, so its picture is stretched to
 862 x 480 to look like the real screen. Pass --raw for the plain 800 x 480 pixels.
+The Tab5 picture (1280 x 720, square pixels) is saved as it is.
 """
 import base64
 import struct
@@ -38,6 +39,10 @@ def unpack(data, count):
 
 
 def to_rgb(px, w, h, out_w):
+    if out_w == w:   # no stretching: plain conversion (fast)
+        lut = [bytes(((((v >> 11) & 31) * 255 // 31), (((v >> 5) & 63) * 255 // 63), ((v & 31) * 255 // 31)))
+               for v in range(65536)]
+        return [b"".join(lut[v] for v in px[y * w:(y + 1) * w]) for y in range(h)]
     rows = []
     for y in range(h):
         row = px[y * w:(y + 1) * w]
@@ -155,12 +160,21 @@ def main():
     port = serial.Serial()
     port.port, port.baudrate, port.timeout = port_name, 115200, 2
     port.dtr = port.rts = False
+    # Tab5 (the ESP32-P4's own USB Serial/JTAG, vendor 0x303A): DTR low while RTS falls
+    # resets the chip, so keep DTR high there
+    try:
+        from serial.tools import list_ports
+        if any(p.device == port_name and p.vid == 0x303A for p in list_ports.comports()):
+            port.dtr = True
+    except Exception:
+        pass
     port.open()
     for c in cmds:
         command(port, c)
     px, w, h = shot(port)
     port.close()
-    out_w = w if "--raw" in sys.argv else round(w / PIX_ASPECT)
+    # only the 7" panel (800 x 480) has non-square pixels; the Tab5 (1280 x 720) has square ones
+    out_w = w if ("--raw" in sys.argv or w != 800) else round(w / PIX_ASPECT)
     write_png(out, to_rgb(px, w, h, out_w), out_w, h)
     print(f"saved {out} ({out_w} x {h})")
 

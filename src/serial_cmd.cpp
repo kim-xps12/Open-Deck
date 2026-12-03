@@ -34,6 +34,30 @@
 #include <esp_rom_crc.h>
 #include <esp_heap_caps.h>
 
+#if BOARD_TAB5
+// Tab5 (USB Serial/JTAG): bytes that reached the chip before Serial.begin() leave their
+// "packet received" flag cleared by begin(). Then the receive interrupt never comes again
+// and nothing is read. In that state the bytes are taken from the hardware here; after
+// that the interrupt works again.
+#include <hal/usb_serial_jtag_ll.h>
+static uint8_t  stuckBuf[64];
+static uint32_t stuckLen = 0, stuckPos = 0;
+static int rxByte() {
+  if (stuckPos < stuckLen) return stuckBuf[stuckPos++];
+  int c = Serial.read();
+  if (c >= 0) return c;
+  if (usb_serial_jtag_ll_rxfifo_data_available() &&
+      !(usb_serial_jtag_ll_get_intraw_mask() & USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT)) {
+    stuckLen = usb_serial_jtag_ll_read_rxfifo(stuckBuf, sizeof(stuckBuf));
+    stuckPos = 0;
+    if (stuckPos < stuckLen) return stuckBuf[stuckPos++];
+  }
+  return -1;
+}
+#else
+static int rxByte() { return Serial.read(); }
+#endif
+
 // The picture is packed on the fly into 360-byte parts (no big buffer: PSRAM can be
 // nearly full with 8 printers). Each part goes out as one text line with its CRC.
 #define PART_BYTES 360
@@ -116,8 +140,9 @@ static void sendShot(int baud) {
   uint8_t len = 0;
   uint32_t until = millis() + 10000;
   while (millis() < until) {
-    if (!Serial.available()) { delay(2); continue; }
-    char c = Serial.read();
+    int ci = rxByte();
+    if (ci < 0) { delay(2); continue; }
+    char c = (char)ci;
     if (c == '\r') continue;
     if (c != '\n') { if (len < sizeof(line) - 1) line[len++] = c; continue; }
     line[len] = 0;
@@ -241,8 +266,9 @@ static void runCommand(char* cmd) {
 void serial_cmd_poll() {
   static char line[480];   // long enough for "sdput" lines
   static uint16_t len = 0;
-  while (Serial.available()) {
-    char c = Serial.read();
+  int ci;
+  while ((ci = rxByte()) >= 0) {
+    char c = (char)ci;
     if (c == '\r') continue;
     if (c == '\n') {
       line[len] = 0;

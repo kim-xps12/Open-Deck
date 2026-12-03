@@ -42,9 +42,14 @@ static void reportLastCrash() {
   if (r != ESP_RST_PANIC && r != ESP_RST_INT_WDT && r != ESP_RST_TASK_WDT && r != ESP_RST_WDT) return;
   esp_core_dump_summary_t* s = (esp_core_dump_summary_t*)malloc(sizeof(esp_core_dump_summary_t));
   if (s && esp_core_dump_get_summary(s) == ESP_OK) {
+#if CONFIG_IDF_TARGET_ARCH_RISCV   // ESP32-P4: no backtrace on the device, print the return address
+    Serial.printf("Crash in task '%s' at 0x%08lx, ra 0x%08lx, mcause 0x%lx\n", s->exc_task, (unsigned long)s->exc_pc,
+                  (unsigned long)s->ex_info.ra, (unsigned long)s->ex_info.mcause);
+#else
     Serial.printf("Crash in task '%s' at 0x%08lx, backtrace:", s->exc_task, (unsigned long)s->exc_pc);
     for (uint32_t i = 0; i < s->exc_bt_info.depth; i++) Serial.printf(" 0x%08lx", (unsigned long)s->exc_bt_info.bt[i]);
     Serial.println(s->exc_bt_info.corrupted ? " (corrupted)" : "");
+#endif
   }
   free(s);
 }

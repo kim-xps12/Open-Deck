@@ -50,7 +50,7 @@ const char* theme_name(uint8_t id);
 //  Layout: top bar (name, tabs, clock, settings), content below
 // ---------------------------------------------------------------------
 #define SIDEBAR_W  0
-#define TOP_H      56
+#define TOP_H      S(56)
 #define CONTENT_X  SIDEBAR_W
 #define CONTENT_Y  TOP_H
 #define CONTENT_W  (SCREEN_W - SIDEBAR_W)

@@ -1,6 +1,7 @@
-// microSD card (optional). SPI on GPIO 11 (MOSI), 12 (SCK), 13 (MISO); the chip select is
-// on the CH422G IO expander, so it is held low for the whole time and the SPI driver
-// runs without a CS pin. Mounted as FAT at /sd.
+// microSD card (optional), mounted as FAT at /sd.
+// 7" board: SPI on GPIO 11 (MOSI), 12 (SCK), 13 (MISO); the chip select is on the CH422G IO
+// expander, so it is held low for the whole time and the SPI driver runs without a CS pin.
+// Tab5: SPI on GPIO 44 (MOSI), 43 (SCK), 39 (MISO), 42 (CS).
 //   /sd/backgrounds/*.jpg   own screensaver backgrounds (shown dimmed behind the clock)
 //   /sd/opendeck/cache/     preview images of print jobs (no download after a restart)
 //   /sd/opendeck/backup.json  printers + settings (Settings > SD card)
@@ -18,12 +19,24 @@ static sdmmc_card_t* card = nullptr;
 
 bool sd_ok() { return mounted; }
 
+#if BOARD_TAB5   // Tab5: SPI mode on the card slot's pins, with its own chip select
+#define SD_MOSI 44
+#define SD_MISO 39
+#define SD_SCK  43
+#define SD_CS   GPIO_NUM_42
+#else
+#define SD_MOSI 11
+#define SD_MISO 13
+#define SD_SCK  12
+#define SD_CS   GPIO_NUM_NC   // chip select is on the IO expander (held low)
+#endif
+
 bool sd_mount() {
   board_sd_select(true);
   spi_bus_config_t bus = {};
-  bus.mosi_io_num = 11;
-  bus.miso_io_num = 13;
-  bus.sclk_io_num = 12;
+  bus.mosi_io_num = SD_MOSI;
+  bus.miso_io_num = SD_MISO;
+  bus.sclk_io_num = SD_SCK;
   bus.quadwp_io_num = -1;
   bus.quadhd_io_num = -1;
   bus.max_transfer_sz = 4096;   // small DMA buffers: internal RAM is needed for the printer connections
@@ -35,7 +48,7 @@ bool sd_mount() {
   host.slot = SPI2_HOST;
   host.max_freq_khz = 20000;
   sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-  slot.gpio_cs = GPIO_NUM_NC;   // chip select is on the IO expander (held low)
+  slot.gpio_cs = SD_CS;
   slot.host_id = SPI2_HOST;
   esp_vfs_fat_sdmmc_mount_config_t mc = {};
   mc.format_if_mount_failed = false;   // never wipe a card
