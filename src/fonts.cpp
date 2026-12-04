@@ -10,12 +10,15 @@ extern const uint8_t ttf_bold[];
 extern const size_t  ttf_bold_size;
 extern const uint8_t ttf_icons[];
 extern const size_t  ttf_icons_size;
+extern const uint8_t ttf_seg7[];
+extern const size_t  ttf_seg7_size;
 }
 
 const lv_font_t *F11, *F12, *F14, *F16;
 const lv_font_t *S12, *S14, *S16, *S18;
-const lv_font_t *B14, *B16, *B18, *B20, *B24, *B28, *B36, *B120;
+const lv_font_t *B14, *B16, *B18, *B20, *B24, *B28, *B36;
 const lv_font_t *I16, *I20, *I24, *I28, *I32, *I48;
+const lv_font_t *SEG160, *SEG48;
 
 static lv_font_t* mk(const uint8_t* d, size_t n, int size, size_t cache, const lv_font_t* fallback) {
   lv_font_t* f = lv_tiny_ttf_create_data_ex(d, n, size, LV_FONT_KERNING_NONE, cache);
@@ -48,5 +51,8 @@ void fonts_init() {
   B24  = mk(ttf_bold, ttf_bold_size, S(24), 96, I24);
   B28  = mk(ttf_bold, ttf_bold_size, S(28), 64, I32);
   B36  = mk(ttf_bold, ttf_bold_size, S(36), 32, I32);
-  B120 = mk(ttf_bold, ttf_bold_size, S(120), 16, nullptr);
+
+  // DSEG7: the size is the digit height; all digits are 0.816 x size wide
+  SEG160 = mk(ttf_seg7, ttf_seg7_size, S(160), 12, nullptr);
+  SEG48  = mk(ttf_seg7, ttf_seg7_size, S(48), 12, nullptr);
 }
