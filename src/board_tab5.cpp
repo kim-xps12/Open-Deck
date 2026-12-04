@@ -10,6 +10,13 @@
 //  - Each strip is copied into the panel's frame buffer by the PPA (the P4's 2D unit), which
 //    rotates it at the same time. The CPU does not touch the frame buffer. The copy runs in
 //    the background: LVGL draws the next strip into the other buffer meanwhile.
+//  - LVGL draws whole 16-row bands only (roundArea). The PPA of the P4 before rev 3 works
+//    in 16 x 16 macro blocks, and a strip of 6 or 7 rows (6 or 7 pixels wide after the
+//    turn) can stop it for good: no "done" interrupt, and it takes no further copies until
+//    a restart. Measured with "ppastress": crossing a multiple of 16 rows, the PPA stopped
+//    within 1 to 52 copies (12 of 12 tries); inside one band once in ~25,000 copies; all
+//    other heights 1-24 never (~6,000 copies each). In normal use about once in 200,000
+//    copies (a 30-minute screensaver test).
 //  - Before LVGL reuses a buffer it waits for that copy in flushWait(), at most
 //    XFER_TIMEOUT_MS. LVGL's own wait has no time limit: one missing "done" interrupt
 //    stopped the whole main loop (screen frozen, no serial answer, no restart). A copy
@@ -24,6 +31,11 @@
 #include <driver/ppa.h>
 #include <esp_heap_caps.h>
 #include <esp_cache.h>
+#include <esp_random.h>
+#include <soc/dma2d_struct.h>
+#include <soc/ppa_struct.h>
+#include <soc/ext_mem_defs.h>
+#include <soc/soc.h>
 #include "board.h"
 #include <M5Unified.h>
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
@@ -51,7 +63,10 @@ static SemaphoreHandle_t xferSem = nullptr;
 static volatile uint32_t xferSent = 0, xferDone = 0;
 static volatile bool     xferDropNext = false;   // test: ignore the next "done" interrupt
 static uint32_t xferCount = 0, xferLost = 0, xferRefused = 0, xferMaxWaitUs = 0, xferLostAt = 0;
-static struct { const uint16_t* src; int srcW, x1, y1, x2, y2; } xferLast, xferLostArea;
+static uint32_t xferAvoided = 0;   // strips of 6 or 7 rows drawn by the CPU (roundArea: should stay 0)
+static struct { const uint16_t* src; int srcW, x1, y1, x2, y2; } xferLast, xferPrev, xferLostArea;
+static uint16_t* drawBuf = nullptr;   // first LVGL draw buffer (source for "ppastress")
+static int       drawBufPx = 0;
 
 // logical (x, y) -> panel (px, py):  px = ax*x + bx*y + cx,  py = ay*x + by*y + cy
 static int ax, bx, cx, ay, by, cy;
@@ -341,6 +356,46 @@ static void softRotate(const uint16_t* src, int srcW, int x1, int y1, int x2, in
   esp_cache_msync((void*)a0, a1 - a0, ESP_CACHE_MSYNC_FLAG_DIR_C2M);
 }
 
+// State of the 2D-DMA channels and the PPA when a copy does not finish (serial log).
+// Descriptors are read through the non-cacheable address alias (they sit in internal RAM,
+// each in its own cache line), so the values are what the DMA sees.
+static void xferDump() {
+  const int nOut = sizeof(DMA2D.out_channel) / sizeof(DMA2D.out_channel[0]);
+  const int nIn = sizeof(DMA2D.in_channel) / sizeof(DMA2D.in_channel[0]);
+  Serial.printf("[dma2d] PPA int_raw 0x%lx param_err 0x%lx sr_status 0x%lx scal_rotate 0x%lx\n",
+                (unsigned long)PPA.int_raw.val, (unsigned long)PPA.sr_param_err_st.val, (unsigned long)PPA.sr_status.val,
+                (unsigned long)PPA.sr_scal_rotate.val);
+  for (int c = 0; c < nOut; c++) {
+    volatile dma2d_out_chn_reg_t& o = DMA2D.out_channel[c];
+    Serial.printf("[dma2d] out%d conf0 0x%lx raw 0x%lx ena 0x%lx link 0x%lx state 0x%lx eof 0x%lx dscr 0x%lx peri 0x%lx ro 0x%lx\n",
+                  c, (unsigned long)o.out_conf0.val, (unsigned long)o.out_int_raw.val, (unsigned long)o.out_int_ena.val,
+                  (unsigned long)o.out_link_addr.val, (unsigned long)o.out_state.val, (unsigned long)o.out_eof_des_addr.val,
+                  (unsigned long)o.out_dscr.val, (unsigned long)o.out_peri_sel.val, (unsigned long)o.out_ro_status.val);
+  }
+  for (int c = 0; c < nIn; c++) {
+    volatile dma2d_in_chn_reg_t& i = DMA2D.in_channel[c];
+    Serial.printf("[dma2d] in%d conf0 0x%lx raw 0x%lx ena 0x%lx link 0x%lx linkconf 0x%lx state 0x%lx suc 0x%lx err 0x%lx "
+                  "dscr 0x%lx peri 0x%lx fifo 0x%lx\n",
+                  c, (unsigned long)i.in_conf0.val, (unsigned long)i.in_int_raw.val, (unsigned long)i.in_int_ena.val,
+                  (unsigned long)i.in_link_addr.val, (unsigned long)i.in_link_conf.val, (unsigned long)i.in_state.val,
+                  (unsigned long)i.in_suc_eof_des_addr.val, (unsigned long)i.in_err_eof_des_addr.val,
+                  (unsigned long)i.in_dscr.val, (unsigned long)i.in_peri_sel.val, (unsigned long)i.infifo_status.val);
+  }
+  // descriptors named by the channels (internal RAM only)
+  auto desc = [](const char* what, uint32_t a) {
+    if (a < SOC_IRAM_LOW || a >= SOC_IRAM_LOW + 0x100000) return;
+    const volatile uint32_t* d = (const volatile uint32_t*)(a + SOC_NON_CACHEABLE_OFFSET);
+    Serial.printf("[dma2d] %s desc @0x%lx: %08lx %08lx %08lx %08lx %08lx %08lx\n", what, (unsigned long)a,
+                  (unsigned long)d[0], (unsigned long)d[1], (unsigned long)d[2], (unsigned long)d[3], (unsigned long)d[4],
+                  (unsigned long)d[5]);
+  };
+  for (int c = 0; c < nOut; c++) desc("out", DMA2D.out_channel[c].out_eof_des_addr.val);
+  for (int c = 0; c < nIn; c++) {
+    desc("in suc", DMA2D.in_channel[c].in_suc_eof_des_addr.val);
+    desc("in err", DMA2D.in_channel[c].in_err_eof_des_addr.val);
+  }
+}
+
 // Wait until the last PPA copy is done (LVGL calls this before it reuses a buffer, and
 // before it starts a copy of the other buffer). Called from the UI task only.
 static void flushWait(lv_display_t*) {
@@ -359,6 +414,7 @@ static void flushWait(lv_display_t*) {
     xferLost++;
     xferLostAt = millis();
     xferLostArea = xferLast;
+    xferDump();
     softRotate(xferLast.src, xferLast.srcW, xferLast.x1, xferLast.y1, xferLast.x2, xferLast.y2);
     xferDone = want;
     Serial.printf("[display] PPA copy %lu (%d,%d)-(%d,%d) not finished after %d ms (%lu of %lu copies so far); "
@@ -375,12 +431,115 @@ void board_xfer_drop_next() { xferDropNext = true; }
 void board_ppa_enable(bool on) { useSoft = !on || !ppa; }   // test: rotate with the CPU
 
 void board_diag(char* out, size_t n) {
-  int k = snprintf(out, n, "PPA copies %lu, lost %lu, refused %lu, longest wait %lu us, in flight %d%s",
+  int k = snprintf(out, n, "PPA copies %lu, lost %lu, refused %lu, 6/7-row strips %lu, longest wait %lu us, in flight %d%s",
                    (unsigned long)xferCount, (unsigned long)xferLost, (unsigned long)xferRefused,
-                   (unsigned long)xferMaxWaitUs, xferDone != xferSent, useSoft ? ", CPU rotation" : "");
+                   (unsigned long)xferAvoided, (unsigned long)xferMaxWaitUs, xferDone != xferSent,
+                   useSoft ? ", CPU rotation" : "");
   if (xferLost && k > 0 && (size_t)k < n)
     snprintf(out + k, n - k, " (last lost %lu s ago: (%d,%d)-(%d,%d))", (unsigned long)((millis() - xferLostAt) / 1000),
              xferLostArea.x1, xferLostArea.y1, xferLostArea.x2, xferLostArea.y2);
+}
+
+// Start a PPA copy of the block (x1, y1)-(x2, y2) (screen coordinates) from a source picture
+// of srcW x srcH pixels whose top-left pixel is the screen pixel (ax0, ay0). false: not started.
+static bool xferStart(const uint16_t* pic, int srcW, int srcH, int ax0, int ay0, int x1, int y1, int x2, int y2) {
+  int ox, oy;
+  blockOrigin(x1, y1, x2, y2, ox, oy);
+  ppa_srm_oper_config_t op = {};
+  op.in.buffer = pic;
+  op.in.pic_w = srcW;
+  op.in.pic_h = srcH;
+  op.in.block_w = x2 - x1 + 1;
+  op.in.block_h = y2 - y1 + 1;
+  op.in.block_offset_x = x1 - ax0;
+  op.in.block_offset_y = y1 - ay0;
+  op.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+  op.out.buffer = fb;
+  op.out.buffer_size = fbBytes;
+  op.out.pic_w = PW;
+  op.out.pic_h = PH;
+  op.out.block_offset_x = ox;
+  op.out.block_offset_y = oy;
+  op.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+  op.rotation_angle = ppaAngle;
+  op.scale_x = 1;
+  op.scale_y = 1;
+  op.mirror_x = ppaMirX;
+  op.mirror_y = ppaMirY;
+  op.mode = PPA_TRANS_MODE_NON_BLOCKING;   // ppaDone() reports the end, flushWait() waits for it
+  uint32_t seq = xferSent + 1;
+  if (!seq) seq = 1;   // 0 is never a copy number
+  op.user_data = (void*)(uintptr_t)seq;
+  xferPrev = xferLast;
+  xferLast = { pic + (size_t)(y1 - ay0) * srcW + (x1 - ax0), srcW, x1, y1, x2, y2 };
+  xferSent = seq;   // before the start: the interrupt can come before ppa_do_... returns
+  if (ppa_do_scale_rotate_mirror(ppa, &op) == ESP_OK) {
+    xferCount++;
+    return true;
+  }
+  xferDone = seq;   // not started (e.g. a lost copy still counts as pending in the driver)
+  xferRefused++;
+  return false;
+}
+
+// Test (serial "ppastress S"): S seconds of PPA copies of random blocks, like LVGL's strips,
+// from the first draw buffer into the frame buffer, each waited for like in drawing.
+// Stops at the first copy that does not finish (state dump in flushWait) and restarts,
+// because the PPA takes no further copies then.
+// fixH > 0: only blocks of that height; place: 0 any y, 1 crossing a multiple of 16 in y,
+// 2 inside one 16-row band (y1 % 16 + h <= 16), 3 whole 16-row bands (y1 and h multiples of
+// 16, as drawn with the rounding), 4 any y but no height 6 or 7
+void board_ppa_stress(uint32_t seconds, int fixH, int place) {
+  void loop_watch_feed();
+  if (useSoft || !drawBuf) { Serial.println("#ERR PPA not in use"); return; }
+  flushWait(nullptr);
+  const uint32_t lost0 = xferLost, n0 = xferCount, t0 = millis();
+  uint32_t lastReport = t0;
+  while (millis() - t0 < seconds * 1000UL) {
+    const int w = 1 + esp_random() % SCREEN_W;
+    const int h = fixH > 0 ? fixH : 1 + esp_random() % 48;
+    const int x1 = esp_random() % (SCREEN_W - w + 1);
+    int y1 = esp_random() % (SCREEN_H - h + 1);
+    if (place == 1 && h >= 2) y1 = (int)(esp_random() % (SCREEN_H / 16 - 2)) * 16 + 16 - h + 1 + (int)(esp_random() % (h - 1 < 15 ? h - 1 : 15));
+    if (place == 2 && h <= 16) y1 = (int)(esp_random() % (SCREEN_H / 16 - 1)) * 16 + (int)(esp_random() % (16 - h + 1));
+    if (place == 3) {
+      const int bands = 1 + esp_random() % 3;
+      y1 = (int)(esp_random() % (SCREEN_H / 16 - bands + 1)) * 16;
+      if (xferStart(drawBuf, w, bands * 16, x1, y1, x1, y1, x1 + w - 1, y1 + bands * 16 - 1)) flushWait(nullptr);
+      goto check;
+    }
+    if (place == 4 && (h == 6 || h == 7)) continue;
+    if (y1 < 0 || y1 + h > SCREEN_H) continue;
+    if (xferStart(drawBuf, w, h, x1, y1, x1, y1, x1 + w - 1, y1 + h - 1)) flushWait(nullptr);
+  check:
+    if (xferLost != lost0) {
+      Serial.printf("#PPASTRESS LOST after %lu copies, %lu s: block x %d y %d w %d h %d, previous x %d y %d w %d h %d, "
+                    "sr_status 0x%lx\n", (unsigned long)(xferCount - n0), (unsigned long)((millis() - t0) / 1000),
+                    xferLostArea.x1, xferLostArea.y1, xferLostArea.x2 - xferLostArea.x1 + 1, xferLostArea.y2 - xferLostArea.y1 + 1,
+                    xferPrev.x1, xferPrev.y1, xferPrev.x2 - xferPrev.x1 + 1, xferPrev.y2 - xferPrev.y1 + 1,
+                    (unsigned long)PPA.sr_status.val);
+      delay(500);
+      esp_restart();
+    }
+    if (millis() - lastReport > 5000) {
+      lastReport = millis();
+      loop_watch_feed();
+      Serial.printf("#PPASTRESS %lu copies, %lu s\n", (unsigned long)(xferCount - n0), (unsigned long)((millis() - t0) / 1000));
+    }
+  }
+  Serial.printf("#PPASTRESS done: %lu copies in %lu s, none lost\n", (unsigned long)(xferCount - n0),
+                (unsigned long)((millis() - t0) / 1000));
+  lv_obj_invalidate(lv_screen_active());
+  lv_obj_invalidate(lv_layer_top());
+  lv_obj_invalidate(lv_layer_sys());
+}
+
+// LVGL asks this for every area to redraw, and for the height of its strips: widen to whole
+// 16-row bands (720 = 45 x 16, so the screen edge is a band edge).
+static void roundArea(lv_event_t* e) {
+  lv_area_t* a = (lv_area_t*)lv_event_get_param(e);
+  a->y1 &= ~15;
+  a->y2 |= 15;
 }
 
 static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
@@ -390,48 +549,14 @@ static void flushCb(lv_display_t* disp, const lv_area_t* a, uint8_t* px) {
   const int x2 = min((int)a->x2, SCREEN_W - 1), y2 = min((int)a->y2, SCREEN_H - 1);
   if (x1 <= x2 && y1 <= y2) {
     const uint16_t* src = (const uint16_t*)px + (size_t)(y1 - a->y1) * srcW + (x1 - a->x1);
-    const int w = x2 - x1 + 1, h = y2 - y1 + 1;
-    bool done = false;
-    if (!useSoft) {
-      int ox, oy;
-      blockOrigin(x1, y1, x2, y2, ox, oy);
-      ppa_srm_oper_config_t op = {};
-      op.in.buffer = px;
-      op.in.pic_w = srcW;
-      op.in.pic_h = lv_area_get_height(a);
-      op.in.block_w = w;
-      op.in.block_h = h;
-      op.in.block_offset_x = x1 - a->x1;
-      op.in.block_offset_y = y1 - a->y1;
-      op.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-      op.out.buffer = fb;
-      op.out.buffer_size = fbBytes;
-      op.out.pic_w = PW;
-      op.out.pic_h = PH;
-      op.out.block_offset_x = ox;
-      op.out.block_offset_y = oy;
-      op.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
-      op.rotation_angle = ppaAngle;
-      op.scale_x = 1;
-      op.scale_y = 1;
-      op.mirror_x = ppaMirX;
-      op.mirror_y = ppaMirY;
-      op.mode = PPA_TRANS_MODE_NON_BLOCKING;   // ppaDone() reports the end, flushWait() waits for it
-      uint32_t seq = xferSent + 1;
-      if (!seq) seq = 1;   // 0 is never a copy number
-      op.user_data = (void*)(uintptr_t)seq;
-      xferLast = { src, srcW, x1, y1, x2, y2 };
-      xferSent = seq;   // before the start: the interrupt can come before ppa_do_... returns
-      if (ppa_do_scale_rotate_mirror(ppa, &op) == ESP_OK) {
-        xferCount++;
-        perfWait += micros() - t;
-        if (lv_display_flush_is_last(disp)) perfRender = micros() - tRefrStart - perfWait;
-        return;   // LVGL keeps "flushing" set; flushWait() waits for the copy
-      }
-      xferDone = seq;   // not started (e.g. a lost copy still counts as pending in the driver)
-      xferRefused++;
+    const int h = y2 - y1 + 1;
+    if (h == 6 || h == 7) xferAvoided++;   // never to the PPA (see top), even if an area slips past roundArea
+    else if (!useSoft && xferStart((const uint16_t*)px, srcW, lv_area_get_height(a), a->x1, a->y1, x1, y1, x2, y2)) {
+      perfWait += micros() - t;
+      if (lv_display_flush_is_last(disp)) perfRender = micros() - tRefrStart - perfWait;
+      return;   // LVGL keeps "flushing" set; flushWait() waits for the copy
     }
-    if (!done) softRotate(src, srcW, x1, y1, x2, y2);
+    softRotate(src, srcW, x1, y1, x2, y2);
   }
   perfWait += micros() - t;
   if (lv_display_flush_is_last(disp)) perfRender = micros() - tRefrStart - perfWait;
@@ -489,13 +614,21 @@ void board_init() {
     b2 = heap_caps_aligned_alloc(128, bytes, MALLOC_CAP_SPIRAM);
   }
   lv_display_set_buffers(disp, b1, b2, bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  drawBuf = (uint16_t*)b1;
+  drawBufPx = bytes / 2;
   lv_display_set_flush_cb(disp, flushCb);
   if (ppa && !useSoft) {
     xferSem = xSemaphoreCreateBinary();
+    // PPA's own error flags are not used by the driver: report and clear them, so that a
+    // flag seen in a later dump belongs to the running session
+    Serial.printf("[display] PPA int_raw 0x%lx, param_err 0x%lx at start\n", (unsigned long)PPA.int_raw.val,
+                  (unsigned long)PPA.sr_param_err_st.val);
+    PPA.int_clr.val = PPA.int_raw.val;
     ppa_event_callbacks_t cbs = {};
     cbs.on_trans_done = ppaDone;
     ppa_client_register_event_callbacks(ppa, &cbs);
     lv_display_set_flush_wait_cb(disp, flushWait);   // instead of LVGL's endless wait
+    lv_display_add_event_cb(disp, roundArea, LV_EVENT_INVALIDATE_AREA, nullptr);
   }
   lv_display_add_event_cb(disp, refrStartCb, LV_EVENT_REFR_START, nullptr);
 

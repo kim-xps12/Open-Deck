@@ -26,6 +26,9 @@
 //   stall         main loop watch: display transfer counters, last stop of the main loop
 //   bench         10 full-screen redraws: time per redraw
 //   ppa 0|1       Tab5 test: rotate with the CPU instead of the PPA (as after a lost PPA copy)
+//   ppastress S [H [P]]  Tab5 test: S seconds of PPA copies of random strips (H rows high;
+//                 P 0 anywhere, 1 crossing a multiple of 16 rows, 2 inside one 16-row band,
+//                 3 whole 16-row bands, 4 any height but 6 and 7); restarts after a lost copy
 //   xferlose      Tab5 test: ignore the next "transfer done" interrupt (the wait gives up after 200 ms)
 //   stalltest     Tab5 test: stop the main loop; the watch restarts the board after 20 s
 //   thumb N       the large preview image of printer slot N as hex lines (#THUMB w h, #H..., #THUMB-END)
@@ -281,6 +284,12 @@ static void runCommand(char* cmd) {
   else if (!strcmp(cmd, "probe")) { void board_power_probe(); board_power_probe(); }
   else if (!strcmp(cmd, "powertest")) { void powertest_start(); powertest_start(); }
   else if (!strcmp(cmd, "xferlose")) { void board_xfer_drop_next(); board_xfer_drop_next(); }
+  else if (!strcmp(cmd, "ppastress") && arg) {   // ppastress SECONDS [HEIGHT [PLACE]], see board_ppa_stress()
+    void board_ppa_stress(uint32_t, int, int);
+    int sec = 0, h = 0, place = 0;
+    sscanf(arg, "%d %d %d", &sec, &h, &place);
+    board_ppa_stress(sec, h, place);
+  }
   else if (!strcmp(cmd, "ppa") && arg) { void board_ppa_enable(bool); board_ppa_enable(atoi(arg) != 0); }
   else if (!strcmp(cmd, "stalltest")) {   // stop the main loop on purpose: the watch restarts after 20 s
     Serial.println("#OK stalltest (no further answers; restart in ~20 s)");
