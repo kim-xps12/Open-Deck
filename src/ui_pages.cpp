@@ -443,9 +443,20 @@ static void tzChanged(lv_event_t* e) {
   tzset();
   storage_save_settings();
 }
+static lv_obj_t* saverDd = nullptr;   // screensaver time on the open settings page
+
 static void saverChanged(lv_event_t* e) {
   g_set.saverMin = SAVER_MIN[lv_dropdown_get_selected((lv_obj_t*)lv_event_get_target(e))];
+  if (g_set.saverMin) g_set.saverLast = g_set.saverMin;
   storage_save_settings();
+  ui_saver_button_update();
+}
+
+// the moon button in the top bar changed the time while the settings page is open
+void settings_saver_sync() {
+  if (!saverDd) return;
+  for (int i = 0; i < 6; i++)
+    if (SAVER_MIN[i] == g_set.saverMin) lv_dropdown_set_selected(saverDd, i);
 }
 static void restartCb(lv_event_t*) { ESP.restart(); }
 
@@ -632,6 +643,8 @@ void page_settings_build(lv_obj_t* parent) {
   lv_obj_t* dd = dropdown(r, "Off\nAfter 1 minute\nAfter 2 minutes\nAfter 5 minutes\nAfter 10 minutes\nAfter 30 minutes", sel, S(260));
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, saverChanged, LV_EVENT_VALUE_CHANGED, nullptr);
+  saverDd = dd;
+  lv_obj_add_event_cb(dd, [](lv_event_t*) { saverDd = nullptr; }, LV_EVENT_DELETE, nullptr);
   lv_obj_t* pv = ui_button(r, ICO_VISIBILITY " Preview", C_TEXT, false);
   lv_obj_align(pv, LV_ALIGN_RIGHT_MID, -S(270), 0);
   lv_obj_add_event_cb(pv, [](lv_event_t*) { saver_preview(); }, LV_EVENT_CLICKED, nullptr);

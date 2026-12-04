@@ -59,7 +59,7 @@ Also runs on the **M5Stack Tab5** (5" 1280×720 touch, ESP32-P4, optional NP-F55
 
 **Display**
 - **4 looks:** Bambu Lab (dark, green), White, Prusa (dark, orange), Colorful.
-- **Screensaver clock** when nothing is printing: glowing particles, date, one pill per printer. The moon button in the top bar starts it right away.
+- **Screensaver clock** when nothing is printing: glowing particles, date, one pill per printer. **Tap the moon** in the top bar to switch the automatic start on or off (dim moon = off; on goes back to the last time chosen in the settings); **hold it** to start the screensaver right away.
 - **Brightness** (100–40 %) and **night mode** (darker, or screen off and tap to wake) for a time window.
 - Text fields with cursor, tap to place it; names start with a capital letter like on a phone.
 

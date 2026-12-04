@@ -146,6 +146,8 @@ void page_filament_update();
 void page_history_build(lv_obj_t* parent);
 void page_settings_build(lv_obj_t* parent);
 void settings_name_edit();           // dashboard name sheet
+void settings_saver_sync();          // settings page open: show the current screensaver time
+void ui_saver_button_update();       // moon in the top bar: bright = automatic screensaver on
 void history_store(const HistoryEvent& e);
 
 // ---- screensaver (saver.cpp) ----
