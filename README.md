@@ -135,7 +135,7 @@ For the M5Stack Tab5: `pio run -e tab5 -t upload` (see [M5Stack Tab5](#m5stack-t
 
 The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi through the built-in ESP32-C6), drawn 1.5 times larger. Differences to the 7" board:
 
-- **Battery** in the top bar when an NP-F550 is inserted: level, a bolt while charging, a USB symbol when the Tab5 runs without a battery.
+- **Battery** in the top bar when an NP-F550 is inserted: level, a bolt while charging, a USB symbol when the Tab5 runs without a battery. On USB power the battery is kept at 70–80 % (see [M5Stack Tab5](#m5stack-tab5)).
 - **Brightness** dims the backlight itself (the 7" board can only switch it on and off).
 - **Main loop watch:** if the main loop stops for 20 s (screen frozen, no answer on USB), the Tab5 restarts by itself; the next start prints what the loop was doing ("Last stop of the main loop: ..."), and the serial command `stall` shows it until power-off. A display transfer whose "done" interrupt does not come within 200 ms is drawn by the CPU instead and counted (`stall`).
 - **Whole 16-row bands:** the picture is turned by 90° with the PPA (the P4's 2D unit). On chips before rev 3 the PPA works in 16 × 16 pixel blocks and stops for good on some strips that are 6 or 7 rows high: no "done" interrupt, and no further transfers until a restart. Measured with `ppastress`: such strips crossing a multiple of 16 rows stopped the PPA within 1–52 transfers (12 of 12 tries), inside one 16-row band once in ~25,000; all other heights 1–24 never (~5,400–8,900 transfers each), and no stop in 871,477 transfers of random strips without heights 6 and 7. Without countermeasure this stopped the main loop about once in 200,000 transfers (30-minute screensaver test). Open Deck therefore redraws whole 16-row bands only (strips of 16, 32 or 48 rows); strips of 6 or 7 rows that still come are drawn by the CPU. Should the PPA stop anyway, the CPU turns the picture until the next restart (full-screen redraw 153 ms instead of 52 ms).
@@ -166,7 +166,9 @@ Tested on a Tab5 with an ESP32-P4 **rev v1.0** (board `m5stack-tab5-p4`, build f
 | Screensaver, brightness 100 % | 2.30 W | 5.5–6.2 h |
 | Screen off (night mode) | 0.78 W | 16.2–18.2 h |
 
-The charger (IP2326) works on its own; Open Deck only reads the battery voltage and current. Without a battery the charger holds about 8.4 V, like a full battery, so Open Deck switches charging off for 80 ms (at most every 30 s) to tell the two apart.
+**Charge limit:** on USB power Open Deck keeps the battery between 70 and 80 %. A Li-ion battery loses capacity faster when it is kept full, more so when it is warm (estimate in [Battery University BU-808](https://batteryuniversity.com/article/bu-808-how-to-prolong-lithium-based-batteries): after one year at 25 °C about 96 % of the capacity is left when stored at 40 %, about 80 % when stored full). On its own the Tab5's charger (IP2326) charges to 8.4 V and starts again below 8.0 V, so a Tab5 left on USB keeps its battery at about 80–100 %. Open Deck switches the charger off at 80 % and on again at 70 %. The Tab5 keeps running from USB: its supply does not pass through the charger, and while the charger is off the battery current reads 0 mA (measured on a USB-C port of a Mac). While charging the battery voltage reads high, so every 3 minutes of charging (every minute from 75 %) the charger is switched off for 20 s and the level is read; the top bar keeps the last reading meanwhile. After a long charge the voltage keeps falling for minutes, so a reading of 80 % is taken again after 5 minutes with the charger off before the charge stops (measured: 20 s after the stop the voltage was 41 mV above the settled value, about 3 %; after 5 minutes 8 mV). The levels are estimated from the voltage. Starting at 80 %, the runtime on battery is about 80 % of the table above (calculated).
+
+Without a battery the charger holds about 8.4 V, like a full battery, so Open Deck switches charging off for 80 ms (at most every 30 s) to tell the two apart.
 
 ## First start
 
@@ -231,7 +233,7 @@ The file holds no personal data: WiFi and printers are entered on the touchscree
 |---|---|
 | `src/board.cpp` | 7" board: RGB panel driver (double frame buffer, bounce buffers), GT911 touch, CH422G IO expander |
 | `src/board.h` | board selection, screen size, `S()` (lengths of the 800×480 layout in screen pixels: ×1.5 on the Tab5) |
-| `src/board_tab5.cpp` | M5Stack Tab5: display through M5GFX with rotation by the PPA, touch, backlight, battery |
+| `src/board_tab5.cpp` | M5Stack Tab5: display through M5GFX with rotation by the PPA, touch, backlight, battery, charge limit |
 | `src/powertest.cpp` | Tab5: power measurement on battery (serial `powertest` / `powerlog`) |
 | `src/loop_watch.cpp` | Tab5: restarts the board when the main loop stops, and reports where it stopped |
 | `src/net.cpp` | WiFi, Bambu Lab search (SSDP), MQTT over TLS, status parsing, commands |
@@ -265,7 +267,7 @@ Commands that can run before the picture is taken, or in any serial monitor:
 - `thumb N` (preview image as hex lines), `set tz JST-9` (time zone)
 - `stall` (main loop watch: display transfer counters, last stop of the main loop), `bench` (10 full-screen redraws: time per redraw)
 - Tab5 tests: `xferlose` (ignore the next "transfer done" interrupt: the wait gives up after 200 ms and the CPU draws the strip), `stalltest` (stop the main loop: the watch restarts the Tab5 after 20 s), `ppa 0|1` (rotate with the CPU instead of the PPA), `ppastress S [H [P]]` (S seconds of PPA transfers of random strips, H rows high if given; P: 0 anywhere, 1 crossing a multiple of 16 rows, 2 inside one 16-row band, 3 whole 16-row bands, 4 any height but 6 and 7. The first transfer that does not finish is reported with the 2D-DMA and PPA registers, then the Tab5 restarts: `ppastress 4 6 1` shows the PPA stop within seconds)
-- Tab5: `power` (battery voltage, current, level), `probe` (charging off for 1 s: is a battery there?), `powertest` / `powerlog` (power measurement on battery, ~8 minutes; the last step switches the screen off for 90 s)
+- Tab5: `power` (battery voltage, current, level), `charge` (charge limit: state, last level reading; `charge on|off` switches the charger by hand, `charge auto` back to the limit, `charge limit S T` other stop / start levels until restart), `probe` (charging off for 1 s: is a battery there?), `powertest` / `powerlog` (power measurement on battery, ~8 minutes; the last step switches the screen off for 90 s)
 
 On the Tab5 the port is the ESP32-P4's own USB (Serial/JTAG, e.g. `/dev/cu.usbmodem…`); `tools/screenshot.py` keeps DTR high there, because DTR low with RTS falling resets the chip. Its pictures are 1280×720.
 - `theme N`, `set bright|nmode|nfrom|nto|sbg …`, `backup`

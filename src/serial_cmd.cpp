@@ -21,6 +21,9 @@
 //   mem           free memory and the lowest free stack of the UI task so far
 //   power         battery voltage, current and level (Tab5)
 //   probe         Tab5: charging off for 1 s, battery voltage every 50 ms (battery present?)
+//   charge [on|off|auto|limit S T]  Tab5: charge limit (battery kept at 70-80 % on USB):
+//                 state; on / off switches the charger by hand (test), auto back to the limit,
+//                 limit S T stop at S %, start again at T % (until restart)
 //   powertest     Tab5: power measurement on battery (pull USB when asked), ~8 min
 //   powerlog      Tab5: results of the power measurement
 //   stall         main loop watch: display transfer counters, last stop of the main loop
@@ -282,6 +285,7 @@ static void runCommand(char* cmd) {
   }
 #if BOARD_TAB5
   else if (!strcmp(cmd, "probe")) { void board_power_probe(); board_power_probe(); }
+  else if (!strcmp(cmd, "charge")) { void board_charge_cmd(const char*); board_charge_cmd(arg); }
   else if (!strcmp(cmd, "powertest")) { void powertest_start(); powertest_start(); }
   else if (!strcmp(cmd, "xferlose")) { void board_xfer_drop_next(); board_xfer_drop_next(); }
   else if (!strcmp(cmd, "ppastress") && arg) {   // ppastress SECONDS [HEIGHT [PLACE]], see board_ppa_stress()
