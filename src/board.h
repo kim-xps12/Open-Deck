@@ -15,6 +15,7 @@
 #define UI_SCALE_DEN 2
 #define BOARD_PIX_ASPECT 1.0f   // square pixels
 #define BOARD_HAS_DIMMING 1     // backlight brightness can be set (PWM)
+#define LOOP_WATCH 1            // restart when the main loop stops (loop_watch.cpp)
 #else
 #define SCREEN_W 800
 #define SCREEN_H 480
@@ -22,6 +23,7 @@
 #define UI_SCALE_DEN 1
 #define BOARD_PIX_ASPECT 0.9286f   // pixel height / width of the 7" panel
 #define BOARD_HAS_DIMMING 0
+#define LOOP_WATCH 0
 #endif
 
 // S(n): a length of the 800 x 480 layout in screen pixels of this board
@@ -41,6 +43,13 @@ void board_fake_touch(int x, int y, uint32_t ms);   // simulated finger press (s
 const uint16_t* board_screen_pixels();   // RGB565 picture on screen (call from the UI task)
 void board_sync_info(int32_t& baseline, int32_t& minD, int32_t& maxD);   // timing (CPU cycles) since last call   // how often a shifted picture was corrected (diagnostics)
 const char* board_name();        // for the serial log and the About box
+void board_diag(char* out, size_t n);   // display transfer counters (Tab5), for the loop watch
+
+// What the main loop is doing (loop_watch.cpp: a stopped loop is restarted and reported)
+enum LoopStage : uint8_t { LS_START, LS_LVGL, LS_FLUSH_WAIT, LS_SERIAL, LS_UI, LS_DEMO, LS_LOG, LS_OTA, LS_IDLE,
+                           LS_TOUCH, LS_POWER };
+extern volatile uint8_t  g_loopStage;
+extern volatile uint32_t g_loopBeat;
 
 // Power supply (Tab5: NP-F550 battery, measured by the INA226; the charger IP2326 works
 // on its own). Call from the UI task, every few seconds.
