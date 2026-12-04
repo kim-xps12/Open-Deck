@@ -2,19 +2,23 @@
 //  - background: dithered dark teal gradient (a small tiled strip) and a glowing divider
 //  - large glowing particles in two sizes drifting slowly upwards (25 updates per second,
 //    sub-pixel smooth); the big ones are slower and softer, which gives some depth
-//  - big clock with pulsing cyan colon dots, seconds, date
-//  - one slim pill per reachable printer: status dot, name, percent + hairline progress
+//  - big seven-segment clock (DSEG7, unlit segments faintly visible) with pulsing cyan
+//    colon dots, seconds, date
+//  - one pill per reachable printer: status dot, name, percent + thin progress bar
 // Tap anywhere to close.
 #include "ui.h"
 #include <esp_heap_caps.h>
 #include <freertos/idf_additions.h>
 #include <esp_random.h>
 
-#define CLOCK_Y    S(112)
-#define DATE_Y     S(296)
-#define DIVIDER_Y  S(330)
-#define PILL_Y     S(418)
-#define PILL_H     S(46)
+#define CLOCK_Y    S(76)
+#define DIGIT_H    S(160)   // SEG160: the font size is the digit height
+#define SEC_H      S(48)    // SEG48
+#define DATE_Y     S(274)
+#define DIVIDER_Y  S(310)
+#define PILL_Y     S(408)
+#define PILL_H     S(56)
+#define PILL_W     S(186)   // 4 in a row still fit on the 7" screen
 #define N_BIG      8      // large, slow, soft particles
 #define N_PART     24     // all particles (the rest are smaller and brighter)
 
@@ -225,6 +229,7 @@ static void resetParticle(Particle& p, bool anyY) {
 //  UI
 // ---------------------------------------------------------------------
 static lv_obj_t *root = nullptr, *hh, *mm, *ss, *date, *dots[2], *pillRow;
+static lv_obj_t *ghostH, *ghostM, *ghostS;   // "88" behind the digits: the unlit segments
 static lv_timer_t* animTimer = nullptr;
 static bool        active = false;
 static bool        preview = false;   // opened from the settings: stays until touched
@@ -280,12 +285,19 @@ void saver_build() {
     resetParticle(parts[i], true);
   }
 
-  // clock: HH : MM ss
-  hh = lbl(root, B120, lv_color_white());
-  mm = lbl(root, B120, lv_color_white());
-  ss = lbl(root, S18, lv_color_hex(0x67C8D8));
-  for (int i = 0; i < 2; i++) {
-    dots[i] = ui_box(root, 0, 0, TW(S(16)), S(16));
+  // clock: HH : MM ss in seven-segment digits over faint "88" (all segments)
+  ghostH = lbl(root, SEG160, lv_color_white());
+  ghostM = lbl(root, SEG160, lv_color_white());
+  ghostS = lbl(root, SEG48, lv_color_white());
+  for (auto g : { ghostH, ghostM, ghostS }) {
+    lv_label_set_text(g, "88");
+    lv_obj_set_style_text_opa(g, 18, 0);
+  }
+  hh = lbl(root, SEG160, lv_color_white());
+  mm = lbl(root, SEG160, lv_color_white());
+  ss = lbl(root, SEG48, lv_color_hex(0x67C8D8));
+  for (int i = 0; i < 2; i++) {   // colon: size and place of the DSEG7 ':' dots
+    dots[i] = ui_box(root, 0, 0, TW(DIGIT_H * 124 / 1000), DIGIT_H * 124 / 1000);
     lv_obj_set_style_radius(dots[i], LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(dots[i], lv_color_hex(0x22D3EE), 0);
     lv_obj_set_style_bg_opa(dots[i], LV_OPA_COVER, 0);
@@ -302,16 +314,21 @@ void saver_build() {
 
 static void layoutClock() {
   lv_obj_update_layout(root);
+  // DSEG7 digits are all equally wide, so the clock does not shift when the time changes
   int wh = lv_obj_get_width(hh), wm = lv_obj_get_width(mm), wsec = lv_obj_get_width(ss);
-  int gap = TW(S(16)) + S(26);
-  int total = wh + gap + wm + S(10) + wsec;
+  int gap = DIGIT_H * 2 / 5, sgap = DIGIT_H / 25;   // colon (0.2 of the height) + room on both sides
+  int total = wh + gap + wm + sgap + wsec;
   int x = (SCREEN_W - total) / 2;
   lv_obj_set_pos(hh, x, CLOCK_Y);
-  int cx = x + wh + gap / 2 - TW(S(16)) / 2;
-  lv_obj_set_pos(dots[0], cx, CLOCK_Y + S(44));
-  lv_obj_set_pos(dots[1], cx, CLOCK_Y + S(100));
+  lv_obj_set_pos(ghostH, x, CLOCK_Y);
+  int dot = DIGIT_H * 124 / 1000;
+  int cx = x + wh + gap / 2 - TW(dot) / 2;
+  lv_obj_set_pos(dots[0], cx, CLOCK_Y + DIGIT_H * 246 / 1000);
+  lv_obj_set_pos(dots[1], cx, CLOCK_Y + DIGIT_H * 657 / 1000);
   lv_obj_set_pos(mm, x + wh + gap, CLOCK_Y);
-  lv_obj_set_pos(ss, x + wh + gap + wm + S(10), CLOCK_Y + S(118));
+  lv_obj_set_pos(ghostM, x + wh + gap, CLOCK_Y);
+  lv_obj_set_pos(ss, x + wh + gap + wm + sgap, CLOCK_Y + DIGIT_H - SEC_H);
+  lv_obj_set_pos(ghostS, x + wh + gap + wm + sgap, CLOCK_Y + DIGIT_H - SEC_H);
   lv_obj_update_layout(date);
   lv_obj_set_pos(date, (SCREEN_W - lv_obj_get_width(date)) / 2, DATE_Y);
 }
@@ -353,7 +370,7 @@ static void updatePills(bool force) {
   strlcpy(pillKey, key, sizeof(pillKey));
   lv_obj_clean(pillRow);
   if (!n) return;
-  const int pw = S(172), gap = S(10);
+  const int pw = PILL_W, gap = S(10);
   int perRow = min(n, 4), rows = (n + 3) / 4;
   for (int i = 0; i < n; i++) {
     uint8_t s = list[i];
@@ -366,29 +383,30 @@ static void updatePills(bool force) {
     lv_obj_t* p = ui_box(pillRow, x0 + (i % 4) * (pw + gap), y, pw, PILL_H);
     lv_obj_set_style_bg_color(p, lv_color_hex(0x0B1015), 0);
     lv_obj_set_style_bg_opa(p, LV_OPA_80, 0);
-    lv_obj_set_style_radius(p, S(10), 0);
+    lv_obj_set_style_radius(p, S(12), 0);
     lv_obj_set_style_border_width(p, S(1), 0);
     lv_obj_set_style_border_color(p, col, 0);
     lv_obj_set_style_border_opa(p, LV_OPA_40, 0);
     lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t* dot = ui_box(p, S(12), pct ? S(11) : S(19), TW(S(9)), S(9));
+    lv_obj_t* dot = ui_box(p, S(14), pct ? S(13) : (PILL_H - S(11)) / 2, TW(S(11)), S(11));
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(dot, col, 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-    lv_obj_t* nm = ui_label(p, S14, lv_color_white(), g_snapCfg[s].name);
-    lv_obj_set_pos(nm, S(28), pct ? S(6) : S(14));
-    lv_obj_set_width(nm, pct ? S(90) : pw - S(40));
+    lv_obj_t* nm = ui_label(p, S16, lv_color_white(), g_snapCfg[s].name);
+    lv_obj_set_width(nm, pct ? pw - S(93) : pw - S(47));
     ui_label_one_line(nm);
+    if (pct) lv_obj_set_pos(nm, S(33), S(9));
+    else lv_obj_align(nm, LV_ALIGN_LEFT_MID, S(33), 0);
     if (pct) {
       char b[12];
       snprintf(b, sizeof(b), "%d%%", g_snap[s].percent);
-      lv_obj_t* pl = ui_label(p, B14, col, b);
-      lv_obj_align(pl, LV_ALIGN_TOP_RIGHT, -S(12), S(6));
-      lv_obj_t* tr = ui_box(p, S(12), S(32), pw - S(24), S(2));
+      lv_obj_t* pl = ui_label(p, B16, col, b);
+      lv_obj_align(pl, LV_ALIGN_TOP_RIGHT, -S(14), S(9));
+      lv_obj_t* tr = ui_box(p, S(14), S(41), pw - S(28), S(3));
       lv_obj_set_style_bg_color(tr, lv_color_white(), 0);
       lv_obj_set_style_bg_opa(tr, LV_OPA_10, 0);
-      int w = max(S(4), (pw - S(24)) * g_snap[s].percent / 100);
-      lv_obj_t* br = ui_box(p, S(12), S(32), w, S(2));
+      int w = max(S(4), (pw - S(28)) * g_snap[s].percent / 100);
+      lv_obj_t* br = ui_box(p, S(14), S(41), w, S(3));
       lv_obj_set_style_bg_color(br, col, 0);
       lv_obj_set_style_bg_opa(br, LV_OPA_COVER, 0);
     }

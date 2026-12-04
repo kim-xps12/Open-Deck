@@ -3,6 +3,7 @@
 // so any size works and umlauts are included.
 //   Text:  Inter Medium / SemiBold / Bold, Latin subset (SIL Open Font License)
 //   Icons: Google Material Icons (Apache License 2.0)
+//   Clock: DSEG7 Classic Bold, seven-segment digits (SIL Open Font License), screensaver only
 // Every text font falls back to the icon font, so icons can sit inside text.
 // The names give the size on the 800 x 480 layout; on the Tab5 they are drawn 1.5 times
 // larger (S() in board.h), e.g. B24 is 36 px there.
@@ -10,8 +11,9 @@
 
 extern const lv_font_t *F11, *F12, *F14, *F16;          // Medium (body text)
 extern const lv_font_t *S12, *S14, *S16, *S18;          // SemiBold
-extern const lv_font_t *B14, *B16, *B18, *B20, *B24, *B28, *B36, *B120;   // Bold
+extern const lv_font_t *B14, *B16, *B18, *B20, *B24, *B28, *B36;   // Bold
 extern const lv_font_t *I16, *I20, *I24, *I28, *I32, *I48;    // icons only
+extern const lv_font_t *SEG160, *SEG48;                        // seven-segment digits (screensaver clock)
 
 void fonts_init();
 

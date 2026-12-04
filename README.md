@@ -59,7 +59,7 @@ Also runs on the **M5Stack Tab5** (5" 1280×720 touch, ESP32-P4, optional NP-F55
 
 **Display**
 - **4 looks:** Bambu Lab (dark, green), White, Prusa (dark, orange), Colorful.
-- **Screensaver clock** when nothing is printing: glowing particles, date, one pill per printer. **Tap the moon** in the top bar to switch the automatic start on or off (dim moon = off; on goes back to the last time chosen in the settings); **hold it** to start the screensaver right away.
+- **Screensaver clock** when nothing is printing: large seven-segment digits, glowing particles, date, one pill per printer. **Tap the moon** in the top bar to switch the automatic start on or off (dim moon = off; on goes back to the last time chosen in the settings); **hold it** to start the screensaver right away.
 - **Brightness** (100–40 %) and **night mode** (darker, or screen off and tap to wake) for a time window.
 - Text fields with cursor, tap to place it; names start with a capital letter like on a phone.
 
@@ -144,6 +144,7 @@ The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi thr
 | | |
 |---|---|
 | ![Tab5 detail page](docs/screenshots/tab5-detail.png) | **Detail page** on the Tab5 (test mode) |
+| ![Tab5 screensaver](docs/screenshots/tab5-saver.png) | **Screensaver** on the Tab5 (test mode): seven-segment clock, one pill per printer |
 
 **Install**
 
@@ -280,7 +281,7 @@ Open Deck is free for **noncommercial use** under the [PolyForm Noncommercial Li
 
 Third-party parts keep their own licenses:
 
-- Fonts: Inter, SIL Open Font License 1.1 (`licenses/Inter-OFL.txt`).
+- Fonts: Inter, SIL Open Font License 1.1 (`licenses/Inter-OFL.txt`); DSEG7 Classic by keshikan (screensaver clock), SIL Open Font License 1.1 (`licenses/DSEG-OFL.txt`).
 - Icons: Google Material Icons, Apache License 2.0 (`licenses/MaterialIcons-Apache-2.0.txt`).
 - Libraries (downloaded at build time): LVGL (MIT), ArduinoJson (MIT).
 - Web installer: ESP Web Tools (Apache License 2.0), loaded from a CDN.
