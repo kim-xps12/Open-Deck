@@ -25,9 +25,13 @@
 // ---------------------------------------------------------------------
 //  Background: near black with a soft teal glow around the clock. The panel has only
 //  16-bit color, so a plain gradient shows bands; this one is dithered (4 x 4 Bayer) into
-//  an 8 x 480 strip (7.5 KB) that LVGL tiles across the screen.
+//  a strip that LVGL tiles across the screen. LVGL goes through every tile of the row for
+//  each redrawn area, so the strip is 128 px wide (10 tiles across the Tab5 instead of 160
+//  with 8 px); it is made when the screensaver opens and freed when it closes
+//  (Tab5 180 KB, 7" 120 KB PSRAM).
 // ---------------------------------------------------------------------
-#define STRIP_W 8
+#define STRIP_W 128
+static lv_obj_t*      bg = nullptr;
 static lv_image_dsc_t bgDsc;
 
 static bool makeBgStrip() {
@@ -55,6 +59,12 @@ static bool makeBgStrip() {
   bgDsc.data_size = STRIP_W * SCREEN_H * 2;
   bgDsc.data = (const uint8_t*)px;
   return true;
+}
+
+static void freeBgStrip() {
+  lv_image_set_src(bg, nullptr);
+  free((void*)bgDsc.data);
+  bgDsc.data = nullptr;
 }
 
 // ---------------------------------------------------------------------
@@ -95,6 +105,7 @@ static int photoOut(JDEC* jd, void* bmp, JRECT* r) {
 }
 
 static void photoFree() {
+  lv_obj_remove_flag(bg, LV_OBJ_FLAG_HIDDEN);
   if (photo) lv_obj_add_flag(photo, LV_OBJ_FLAG_HIDDEN);
   if (photo) lv_image_set_src(photo, nullptr);
   free((void*)photoDsc.data);
@@ -152,6 +163,7 @@ static bool photoLoad() {
   photoDsc.data = (const uint8_t*)out;
   lv_image_set_src(photo, &photoDsc);
   lv_obj_remove_flag(photo, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_flag(bg, LV_OBJ_FLAG_HIDDEN);   // covered by the photo: not drawn
   Serial.printf("[saver] background %s in %lu ms\n", name, (unsigned long)(millis() - t0));
   return true;
 }
@@ -238,6 +250,23 @@ static char        pillKey[256];
 
 static void onTap(lv_event_t*) { saver_hide(); }
 
+// The screen and the top layer lie under the screensaver. LVGL looks for objects that cover
+// a changed area only on the screen, so it would draw the whole page under the screensaver
+// for every changed area (measured: ~30 % of the drawing time). Hidden while it is shown.
+static lv_obj_t* coveredScr = nullptr;
+
+static void coverBelow(bool on) {
+  if (on) {
+    coveredScr = lv_screen_active();
+    lv_obj_add_flag(coveredScr, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(lv_layer_top(), LV_OBJ_FLAG_HIDDEN);
+  } else {
+    if (coveredScr && lv_obj_is_valid(coveredScr)) lv_obj_remove_flag(coveredScr, LV_OBJ_FLAG_HIDDEN);
+    coveredScr = nullptr;
+    lv_obj_remove_flag(lv_layer_top(), LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 static lv_obj_t* lbl(lv_obj_t* p, const lv_font_t* f, lv_color_t c) {
   lv_obj_t* l = ui_label(p, f, c, "");
   lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
@@ -250,14 +279,11 @@ void saver_build() {
   lv_obj_set_style_bg_color(root, lv_color_hex(0x020406), 0);
   lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
   lv_obj_add_event_cb(root, onTap, LV_EVENT_CLICKED, nullptr);
-  // background: an 8 px wide dithered strip, tiled across the screen
-  if (makeBgStrip()) {
-    lv_obj_t* bg = lv_image_create(root);
-    lv_image_set_src(bg, &bgDsc);
-    lv_image_set_inner_align(bg, LV_IMAGE_ALIGN_TILE);
-    lv_obj_set_size(bg, SCREEN_W, SCREEN_H);
-    lv_obj_remove_flag(bg, LV_OBJ_FLAG_CLICKABLE);
-  }
+  // background: a dithered strip, tiled across the screen (made in saver_show)
+  bg = lv_image_create(root);
+  lv_image_set_inner_align(bg, LV_IMAGE_ALIGN_TILE);
+  lv_obj_set_size(bg, SCREEN_W, SCREEN_H);
+  lv_obj_remove_flag(bg, LV_OBJ_FLAG_CLICKABLE);
   // own picture from the SD card (over the gradient, hidden when not used)
   photo = lv_image_create(root);
   lv_obj_set_pos(photo, 0, 0);
@@ -457,6 +483,7 @@ void saver_show() {
   updateClock();
   updatePills(true);
   layoutClock();
+  if (makeBgStrip()) lv_image_set_src(bg, &bgDsc);
   photoLoad();                              // own background, if one is chosen
   makeSprites(sprBig, 0, 34, 211, 238);     // cyan
   makeSprites(sprBig, 1, 16, 185, 129);     // emerald
@@ -464,6 +491,7 @@ void saver_show() {
   makeSprites(sprSmall, 1, 16, 185, 129);
   for (auto& p : parts) p.sub = -1;         // pick up the new images
   lv_obj_remove_flag(root, LV_OBJ_FLAG_HIDDEN);
+  coverBelow(true);
   if (!animTimer) animTimer = lv_timer_create(animate, 40, nullptr);
   else lv_timer_resume(animTimer);
 }
@@ -473,11 +501,13 @@ void saver_hide() {
   active = false;
   preview = false;
   photoFree();
+  coverBelow(false);
   lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
   if (animTimer) lv_timer_pause(animTimer);
   for (auto& p : parts) lv_image_set_src(p.img, nullptr);   // release the particle images
   freeSprites(sprBig);
   freeSprites(sprSmall);
+  freeBgStrip();
   lv_display_trigger_activity(nullptr);
 }
 
