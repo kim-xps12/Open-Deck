@@ -4,6 +4,8 @@
 //   Text:  Inter Medium / SemiBold / Bold, Latin subset (SIL Open Font License)
 //   Icons: Google Material Icons (Apache License 2.0)
 // Every text font falls back to the icon font, so icons can sit inside text.
+// The names give the size on the 800 x 480 layout; on the Tab5 they are drawn 1.5 times
+// larger (S() in board.h), e.g. B24 is 36 px there.
 #include <lvgl.h>
 
 extern const lv_font_t *F11, *F12, *F14, *F16;          // Medium (body text)
@@ -16,6 +18,8 @@ void fonts_init();
 #define ICO_SAVER        "\xEE\xA9\x86"   // nights_stay (moon): open the screensaver
 #define ICO_SD           "\xEE\x98\xA3"   // sd_card
 #define ICO_BAR_CHART    "\xEE\x89\x8B"   // insert_chart (statistics)
+#define ICO_USB          "\xEE\x87\xA0"   // usb: powered over USB, no battery
+#define ICO_BOLT         "\xEE\xA8\x8B"   // bolt: battery is charging
 
 // Material Icons code points (UTF-8 via \u escapes)
 #define ICO_ADD          ""

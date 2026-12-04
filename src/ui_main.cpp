@@ -149,30 +149,89 @@ void ui_set_title(const char*, bool) {}
 static void tabCb(lv_event_t* e) { ui_show_tab((Tab)(intptr_t)lv_event_get_user_data(e)); }
 static void gearCb(lv_event_t*) { ui_show_tab(TAB_SETTINGS); }
 
+// ---------------------------------------------------------------------
+//  Battery in the top bar (Tab5): outline with a fill for the level, the percentage next
+//  to it; a bolt and a green fill while charging, red at 15 % and below; a USB symbol
+//  when the display runs without a battery.
+// ---------------------------------------------------------------------
+static lv_obj_t *batBox = nullptr, *batBody, *batFill, *batTip, *batBolt, *batPct, *batUsb;
+#define BAT_W  S(24)   // outline
+#define BAT_H  S(13)
+#define BAT_B  S(2)    // outline width
+#define BAT_IN (BAT_B + S(1))   // fill inset
+
+static void buildBattery(lv_obj_t* parent) {
+  batBox = ui_box(parent, 0, 0, S(88), TOP_H);
+  batBolt = ui_label(batBox, I20, C_RUN, ICO_BOLT);
+  lv_obj_align(batBolt, LV_ALIGN_LEFT_MID, 0, 0);
+  batBody = ui_box(batBox, S(16), (TOP_H - BAT_H) / 2, BAT_W, BAT_H);
+  lv_obj_set_style_border_width(batBody, BAT_B, 0);
+  lv_obj_set_style_border_color(batBody, C_TEXT, 0);
+  lv_obj_set_style_radius(batBody, S(3), 0);
+  batFill = ui_box(batBody, BAT_IN - BAT_B, BAT_IN - BAT_B, 0, BAT_H - 2 * BAT_IN);
+  lv_obj_set_style_radius(batFill, S(1), 0);
+  lv_obj_set_style_bg_opa(batFill, LV_OPA_COVER, 0);
+  batTip = ui_box(batBox, S(16) + BAT_W, (TOP_H - S(5)) / 2, S(2), S(5));
+  lv_obj_set_style_bg_color(batTip, C_TEXT, 0);
+  lv_obj_set_style_bg_opa(batTip, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(batTip, S(1), 0);
+  batPct = ui_label(batBox, S14, C_TEXT, "");
+  lv_obj_align(batPct, LV_ALIGN_LEFT_MID, S(16) + BAT_W + S(6), 0);
+  batUsb = ui_label(batBox, I24, C_TEXT, ICO_USB);
+  lv_obj_align(batUsb, LV_ALIGN_RIGHT_MID, 0, 0);
+}
+
+static void batteryTick(bool now) {
+  static uint32_t last = 0;
+  if (!batBox || (!now && millis() - last < 2000)) return;
+  last = millis();
+  BoardPower p;
+  if (!board_power(p)) return;
+  auto show = [](lv_obj_t* o, bool on) {
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  };
+  const bool bat = p.battery && p.percent >= 0;
+  show(batUsb, !bat);
+  show(batBody, bat);
+  show(batTip, bat);
+  show(batPct, bat);
+  show(batBolt, bat && p.charging);
+  if (!bat) return;
+  const int inner = BAT_W - 2 * BAT_IN;
+  lv_obj_set_width(batFill, max(p.percent > 0 ? S(2) : 0, inner * p.percent / 100));
+  lv_color_t c = p.charging ? C_RUN : (p.percent <= 15 ? C_RED : C_TEXT);
+  lv_obj_set_style_bg_color(batFill, c, 0);
+  char b[8];
+  snprintf(b, sizeof(b), "%d%%", p.percent);
+  ui_set_text(batPct, b);
+  lv_obj_set_style_text_color(batPct, p.percent <= 15 && !p.charging ? C_RED : C_TEXT, 0);
+}
+
 static void buildTop(lv_obj_t* scr) {
   lv_obj_t* t = ui_box(scr, 0, 0, SCREEN_W, TOP_H);
   lv_obj_set_style_bg_color(t, C_SIDEBAR, 0);
   lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
 
   appLbl = ui_label(t, B18, C_TEXT, g_set.appName);
-  lv_obj_set_width(appLbl, 236);
-  lv_label_set_long_mode(appLbl, LV_LABEL_LONG_DOT);
-  lv_obj_align(appLbl, LV_ALIGN_LEFT_MID, 18, 0);
+  lv_obj_set_width(appLbl, S(236));
+  ui_label_one_line(appLbl);
+  lv_obj_align(appLbl, LV_ALIGN_LEFT_MID, S(18), 0);
 
   static const char* const names[3] = { "Printers", "Filament", "History" };
   for (int i = 0; i < 3; i++) {
     lv_obj_t* b = lv_button_create(t);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, 100, TOP_H);
-    lv_obj_set_pos(b, 266 + i * 102, 0);
+    lv_obj_set_size(b, S(100), TOP_H);
+    lv_obj_set_pos(b, S(266) + i * S(102), 0);
     lv_obj_set_style_bg_color(b, C_PRESSED, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_add_event_cb(b, tabCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     tabLbl[i] = ui_label(b, S16, C_DIM, names[i]);
     lv_obj_center(tabLbl[i]);
-    tabLine[i] = ui_box(b, 20, TOP_H - 4, 60, 4);
-    lv_obj_set_style_radius(tabLine[i], 2, 0);
+    tabLine[i] = ui_box(b, S(20), TOP_H - S(4), S(60), S(4));
+    lv_obj_set_style_radius(tabLine[i], S(2), 0);
     lv_obj_set_style_bg_color(tabLine[i], C_GREEN, 0);
     lv_obj_set_style_bg_opa(tabLine[i], LV_OPA_COVER, 0);
     tabBtn[i] = b;
@@ -180,19 +239,34 @@ static void buildTop(lv_obj_t* scr) {
 
   // screensaver now (stays until the screen is touched)
   lv_obj_t* saverBtn = ui_icon_button(t, ICO_SAVER, I24, C_TEXT);
-  lv_obj_align(saverBtn, LV_ALIGN_RIGHT_MID, -176, 0);
+  lv_obj_align(saverBtn, LV_ALIGN_RIGHT_MID, -S(176), 0);
   lv_obj_add_event_cb(saverBtn, [](lv_event_t*) { saver_preview(); }, LV_EVENT_CLICKED, nullptr);
 
   wifiIco = ui_label(t, I24, C_TEXT, ICO_WIFI);
-  lv_obj_align(wifiIco, LV_ALIGN_RIGHT_MID, -136, 0);
+  lv_obj_align(wifiIco, LV_ALIGN_RIGHT_MID, -S(136), 0);
   timeLbl = ui_label(t, B20, C_TEXT, "--:--");
-  lv_obj_align(timeLbl, LV_ALIGN_RIGHT_MID, -62, 0);
+  lv_obj_align(timeLbl, LV_ALIGN_RIGHT_MID, -S(62), 0);
   gearBtn = ui_icon_button(t, ICO_SETTINGS, I28, C_TEXT);
-  lv_obj_align(gearBtn, LV_ALIGN_RIGHT_MID, -10, 0);
+  lv_obj_align(gearBtn, LV_ALIGN_RIGHT_MID, -S(10), 0);
   lv_obj_add_event_cb(gearBtn, gearCb, LV_EVENT_CLICKED, nullptr);
 
-  titleRight = ui_box(t, 0, 0, 1, 1);   // page buttons now live in the pages themselves
+  titleRight = ui_box(t, 0, 0, S(1), S(1));   // page buttons now live in the pages themselves
   lv_obj_add_flag(titleRight, LV_OBJ_FLAG_HIDDEN);
+
+  BoardPower pw;
+  if (board_power(pw)) {   // boards with a battery: moon - battery - WiFi - clock - gear, right to left
+    buildBattery(t);
+    lv_obj_set_width(timeLbl, S(64));   // fixed: nothing moves when the minutes change
+    lv_obj_set_style_text_align(timeLbl, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_update_layout(t);
+    lv_obj_t* order[5] = { gearBtn, timeLbl, wifiIco, batBox, saverBtn };
+    int x = S(10);
+    for (int i = 0; i < 5; i++) {
+      lv_obj_align(order[i], LV_ALIGN_RIGHT_MID, -x, 0);
+      x += lv_obj_get_width(order[i]) + S(8);
+    }
+    batteryTick(true);
+  }
 }
 
 void ui_show_tab(Tab t) {
@@ -266,10 +340,10 @@ static void saverTick() {
 }
 
 // ---------------------------------------------------------------------
-//  Brightness and night mode. The backlight of this board is only on / off, so
+//  Brightness and night mode. The backlight of the 7" board is only on / off, so
 //  "darker" is a black layer with some transparency over everything (it does not
-//  catch touches). Night mode "screen off" switches the backlight off; a touch turns
-//  it on again for 30 seconds.
+//  catch touches); on the Tab5 the backlight itself is dimmed. Night mode "screen off"
+//  switches the backlight off; a touch turns it on again for 30 seconds.
 // ---------------------------------------------------------------------
 static lv_obj_t* dimLayer = nullptr;
 
@@ -288,8 +362,12 @@ static void brightnessTick() {
   bool night = ui_night_now();
   int bright = constrain((int)g_set.bright, 40, 100);
   if (night && g_set.nightMode == 1) bright = min(bright, 35);   // night: darker
+#if BOARD_HAS_DIMMING   // Tab5: the backlight itself is dimmed (PWM), no layer needed
+  board_brightness((uint8_t)bright);
+#else
   lv_opa_t opa = (lv_opa_t)((100 - bright) * 255 / 100);
   if (lv_obj_get_style_bg_opa(dimLayer, 0) != opa) lv_obj_set_style_bg_opa(dimLayer, opa, 0);
+#endif
   // night: screen off unless touched in the last 30 s
   bool want = !(night && g_set.nightMode == 2 && lv_display_get_inactive_time(nullptr) > 30000);
   if (want != board_backlight_on()) {
@@ -314,7 +392,7 @@ void ui_init() {
   lv_obj_set_size(content, CONTENT_W, CONTENT_H);
   lv_obj_set_scroll_dir(content, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_OFF);
-  lv_obj_set_style_pad_bottom(content, 12, 0);
+  lv_obj_set_style_pad_bottom(content, S(12), 0);
   saver_build();
   // brightness layer: on top of everything, transparent for touches
   dimLayer = ui_box(lv_layer_sys(), 0, 0, SCREEN_W, SCREEN_H);
@@ -417,7 +495,12 @@ void ui_tick() {
   }
 
   setup_tick();
+#if BOARD_TAB5
+  extern bool g_powerTest;
+  if (g_powerTest) return;   // power measurement sets brightness and screensaver itself
+#endif
   saverTick();
   brightnessTick();
+  batteryTick(false);
   backup_tick();
 }

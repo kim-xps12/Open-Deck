@@ -6,6 +6,7 @@
 // The printer's FTP server needs TLS session reuse on the data connection, so
 // mbedTLS is used directly here.
 #include "model.h"
+#include "ui.h"   // g_theme: card color for the glow decision
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <freertos/idf_additions.h>
@@ -317,36 +318,149 @@ static bool zipFind(const uint8_t* tail, size_t tailLen, uint32_t tailStart, con
 //  Image scaling: RGBA (lodepng) -> LVGL ARGB8888 (B,G,R,A), fit into TW(d) x d.
 //  The panel's pixels are not square (PIX_ASPECT), so the width is reduced to keep the
 //  model's proportions right on the glass.
+//
+//  The slicer's plate picture shows the whole plate, so the parts are often small in it,
+//  and dark filament almost disappears on the dark cards. Therefore:
+//   1. the picture is cut to the parts (transparent border removed, 8 % margin left), at
+//      most about 3 times enlarged;
+//   2. when the parts are about as bright as the card, a soft glow of the opposite
+//      brightness is put behind them, so their outline stands out. Their colors stay.
 // ---------------------------------------------------------------------
-static uint8_t* scaleTo(const uint8_t* src, unsigned w, unsigned h, int d) {
+struct Frame { float x0, y0, side; };   // square part of the source picture that is shown
+
+static Frame findFrame(const uint8_t* src, unsigned w, unsigned h) {
+  int x0 = (int)w, y0 = (int)h, x1 = -1, y1 = -1;
+  for (unsigned y = 0; y < h; y++) {
+    const uint8_t* row = src + (size_t)y * w * 4;
+    for (unsigned x = 0; x < w; x++)
+      if (row[x * 4 + 3] > 16) {
+        if ((int)x < x0) x0 = x;
+        if ((int)x > x1) x1 = x;
+        if ((int)y < y0) y0 = y;
+        y1 = y;
+      }
+  }
+  const float full = (float)max(w, h);
+  if (x1 < 0) return { (w - full) / 2, (h - full) / 2, full };   // nothing visible: whole picture
+  float side = max(x1 - x0 + 1, y1 - y0 + 1) * 1.16f;
+  side = constrain(side, full * 0.33f, full);
+  const float cx = (x0 + x1 + 1) * 0.5f, cy = (y0 + y1 + 1) * 0.5f;
+  return { cx - side / 2, cy - side / 2, side };
+}
+
+// mean brightness (0..1, sRGB luma) of the clearly visible pixels
+static float meanLuma(const uint8_t* src, unsigned w, unsigned h) {
+  uint64_t sum = 0, n = 0;
+  for (size_t i = 0; i < (size_t)w * h; i++) {
+    const uint8_t* s = src + i * 4;
+    if (s[3] < 128) continue;
+    sum += 54 * s[0] + 183 * s[1] + 19 * s[2];   // 0.2126, 0.7152, 0.0722 in 1/256
+    n++;
+  }
+  return n ? sum / (255.0f * 256.0f * n) : -1;
+}
+
+static uint8_t* scaleTo(const uint8_t* src, unsigned w, unsigned h, const Frame& f, int d) {
   int dw = TW(d);
   uint8_t* out = (uint8_t*)heap_caps_calloc(dw * d, 4, MALLOC_CAP_SPIRAM);
   if (!out) return nullptr;
-  float sc = (float)max(w, h) / d;          // source pixels per output line
-  float scx = sc / PIX_ASPECT;              // source pixels per output column
-  int ow = min(dw, (int)(w / scx)), oh = min(d, (int)(h / sc));
-  int ox = (dw - ow) / 2, oy = (d - oh) / 2;
-  for (int y = 0; y < oh; y++) {
-    int sy0 = (int)(y * sc), sy1 = max(sy0 + 1, (int)((y + 1) * sc));
-    for (int x = 0; x < ow; x++) {
-      int sx0 = (int)(x * scx), sx1 = max(sx0 + 1, (int)((x + 1) * scx));
+  const float sc = f.side / d;          // source pixels per output line
+  const float scx = sc / PIX_ASPECT;    // source pixels per output column
+  for (int y = 0; y < d; y++) {
+    for (int x = 0; x < dw; x++) {
       uint32_t r = 0, g = 0, b = 0, a = 0, n = 0;
-      for (int sy = sy0; sy < sy1 && sy < (int)h; sy++)
-        for (int sx = sx0; sx < sx1 && sx < (int)w; sx++) {
-          const uint8_t* s = src + (sy * w + sx) * 4;
-          uint32_t al = s[3];
-          r += s[0] * al; g += s[1] * al; b += s[2] * al; a += al; n++;
+      if (sc >= 1) {   // smaller: average of the source pixels under the output pixel
+        int sy0 = (int)floorf(f.y0 + y * sc), sy1 = max(sy0 + 1, (int)floorf(f.y0 + (y + 1) * sc));
+        int sx0 = (int)floorf(f.x0 + x * scx), sx1 = max(sx0 + 1, (int)floorf(f.x0 + (x + 1) * scx));
+        for (int sy = sy0; sy < sy1; sy++)
+          for (int sx = sx0; sx < sx1; sx++) {
+            n++;
+            if (sx < 0 || sy < 0 || sx >= (int)w || sy >= (int)h) continue;   // outside: transparent
+            const uint8_t* s = src + ((size_t)sy * w + sx) * 4;
+            uint32_t al = s[3];
+            r += s[0] * al; g += s[1] * al; b += s[2] * al; a += al;
+          }
+      } else {         // larger: bilinear between the 4 nearest source pixels (weights in 1/256)
+        float fx = f.x0 + (x + 0.5f) * scx - 0.5f, fy = f.y0 + (y + 0.5f) * sc - 0.5f;
+        int ix = (int)floorf(fx), iy = (int)floorf(fy);
+        int tx = (int)((fx - ix) * 256), ty = (int)((fy - iy) * 256);
+        for (int k = 0; k < 4; k++) {
+          int sx = ix + (k & 1), sy = iy + (k >> 1);
+          uint32_t wgt = ((k & 1) ? tx : 256 - tx) * ((k >> 1) ? ty : 256 - ty);   // sum 65536
+          n += wgt;
+          if (sx < 0 || sy < 0 || sx >= (int)w || sy >= (int)h || !wgt) continue;
+          const uint8_t* s = src + ((size_t)sy * w + sx) * 4;
+          uint32_t al = s[3] * (wgt >> 8);   // max 255 * 256
+          r += s[0] * al; g += s[1] * al; b += s[2] * al; a += al;
         }
-      uint8_t* o = out + ((oy + y) * dw + ox + x) * 4;
+        n >>= 8;   // so that a / n is the alpha again
+      }
+      uint8_t* o = out + ((size_t)y * dw + x) * 4;
       if (a) {   // original colors (LVGL order: B, G, R, A)
         o[0] = (uint8_t)(b / a);
         o[1] = (uint8_t)(g / a);
         o[2] = (uint8_t)(r / a);
       }
-      o[3] = n ? a / n : 0;
+      o[3] = n ? (uint8_t)min<uint32_t>(255, a / n) : 0;
     }
   }
   return out;
+}
+
+// box blur of a W x H byte mask along rows (step 1) or columns (step W), radius r
+static void boxPass(uint8_t* m, uint8_t* tmp, int W, int H, int r, bool cols) {
+  const int len = cols ? H : W, lines = cols ? W : H, step = cols ? W : 1, next = cols ? 1 : W;
+  for (int l = 0; l < lines; l++) {
+    uint8_t* p = m + (size_t)l * next;
+    int sum = 0;
+    for (int i = -r; i <= r; i++) sum += (i >= 0 && i < len) ? p[i * step] : 0;
+    for (int i = 0; i < len; i++) {
+      tmp[i] = (uint8_t)(sum / (2 * r + 1));
+      int add = i + r + 1, sub = i - r;
+      if (add < len) sum += p[add * step];
+      if (sub >= 0) sum -= p[sub * step];
+    }
+    for (int i = 0; i < len; i++) p[i * step] = tmp[i];
+  }
+}
+
+// grow a mask by r pixels (maximum along rows, then columns)
+static void maxPass(uint8_t* m, uint8_t* tmp, int W, int H, int r, bool cols) {
+  const int len = cols ? H : W, lines = cols ? W : H, step = cols ? W : 1, next = cols ? 1 : W;
+  for (int l = 0; l < lines; l++) {
+    uint8_t* p = m + (size_t)l * next;
+    for (int i = 0; i < len; i++) {
+      uint8_t v = 0;
+      for (int k = max(0, i - r); k <= min(len - 1, i + r); k++) v = max(v, p[k * step]);
+      tmp[i] = v;
+    }
+    for (int i = 0; i < len; i++) p[i * step] = tmp[i];
+  }
+}
+
+// soft glow of color `gc` behind the visible parts (image: B, G, R, A, W x H)
+static void addGlow(uint8_t* img, int W, int H, int d, uint8_t gc, float strength) {
+  uint8_t* m = (uint8_t*)heap_caps_malloc((size_t)W * H, MALLOC_CAP_SPIRAM);
+  uint8_t* tmp = (uint8_t*)heap_caps_malloc(max(W, H), MALLOC_CAP_SPIRAM);
+  if (!m || !tmp) { free(m); free(tmp); return; }
+  for (size_t i = 0; i < (size_t)W * H; i++) m[i] = img[i * 4 + 3];
+  const int grow = max(1, d / 100), soft = max(2, d * 3 / 100);   // 315 px: 3 / 9 px
+  maxPass(m, tmp, W, H, grow, false);
+  maxPass(m, tmp, W, H, grow, true);
+  for (int k = 0; k < 3; k++) {   // three box blurs ~ a Gaussian
+    boxPass(m, tmp, W, H, soft, false);
+    boxPass(m, tmp, W, H, soft, true);
+  }
+  for (size_t i = 0; i < (size_t)W * H; i++) {
+    uint8_t* o = img + i * 4;
+    float a = o[3] / 255.0f, ga = m[i] / 255.0f * strength * (1 - a);
+    float oa = a + ga;
+    if (oa <= 0) continue;
+    for (int c = 0; c < 3; c++) o[c] = (uint8_t)((o[c] * a + gc * ga) / oa + 0.5f);
+    o[3] = (uint8_t)(oa * 255 + 0.5f);
+  }
+  free(m);
+  free(tmp);
 }
 
 // ---------------------------------------------------------------------
@@ -400,10 +514,25 @@ static bool decodeDeliver(uint8_t slot, const uint8_t* png, size_t len) {
   }
   lv_draw_buf_t* db = (lv_draw_buf_t*)out;
   const uint8_t* rgba = db->data;
-  uint8_t* s = scaleTo(rgba, w, h, THUMB_S);
-  uint8_t* m = scaleTo(rgba, w, h, THUMB_F);
-  uint8_t* l = scaleTo(rgba, w, h, THUMB_L);
+  const Frame fr = findFrame(rgba, w, h);
+  // parts about as bright as the card: glow behind them (light on dark looks, dark on light)
+  const float yObj = meanLuma(rgba, w, h);
+  const lv_color_t pc = g_theme.panel;
+  const float yCard = (0.2126f * pc.red + 0.7152f * pc.green + 0.0722f * pc.blue) / 255.0f;
+  const bool glow = yObj >= 0 && fabsf(yObj - yCard) < 0.18f;
+  uint8_t* s = scaleTo(rgba, w, h, fr, THUMB_S);
+  uint8_t* m = scaleTo(rgba, w, h, fr, THUMB_F);
+  uint8_t* l = scaleTo(rgba, w, h, fr, THUMB_L);
   lv_draw_buf_destroy(db);
+  if (glow) {
+    const uint8_t gc = yCard < 0.5f ? 205 : 40;
+    const float gs = yCard < 0.5f ? 0.35f : 0.28f;
+    if (s) addGlow(s, TW(THUMB_S), THUMB_S, THUMB_S, gc, gs);
+    if (m) addGlow(m, TW(THUMB_F), THUMB_F, THUMB_F, gc, gs);
+    if (l) addGlow(l, TW(THUMB_L), THUMB_L, THUMB_L, gc, gs);
+  }
+  Serial.printf("[thumb] %ux%u, parts %.0f px wide at (%.0f, %.0f), brightness %.2f (card %.2f)%s\n", w, h, fr.side,
+                fr.x0, fr.y0, yObj, yCard, glow ? ", glow" : "");
 #ifdef DEBUG_THUMB_DUMP   // temporary: send the small image over the serial port
   if (s) {
     int sw = TW(THUMB_S), n = sw * THUMB_S * 4;
@@ -751,29 +880,30 @@ static bool inQuad(float x, float y, const float* q) {   // convex quad, 4 point
 }
 
 void thumb_demo(uint8_t slot, uint32_t rgb) {
-  const int S = 256;
-  uint8_t* img = (uint8_t*)heap_caps_calloc(S * S, 4, MALLOC_CAP_SPIRAM);
+  const int N = 256;
+  uint8_t* img = (uint8_t*)heap_caps_calloc(N * N, 4, MALLOC_CAP_SPIRAM);
   if (!img) return;
   const float top[8]   = { 128, 30, 222, 84, 128, 138, 34, 84 };
   const float left[8]  = { 34, 84, 128, 138, 128, 238, 34, 184 };
   const float right[8] = { 128, 138, 222, 84, 222, 184, 128, 238 };
   int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-  for (int y = 0; y < S; y++)
-    for (int x = 0; x < S; x++) {
+  for (int y = 0; y < N; y++)
+    for (int x = 0; x < N; x++) {
       float f;
       if (inQuad(x + 0.5f, y + 0.5f, top)) f = 1.35f;
       else if (inQuad(x + 0.5f, y + 0.5f, left)) f = 1.0f;
       else if (inQuad(x + 0.5f, y + 0.5f, right)) f = 0.65f;
       else continue;
-      uint8_t* p = img + (y * S + x) * 4;
+      uint8_t* p = img + (y * N + x) * 4;
       p[0] = min(255, (int)(r * f + (f > 1 ? 30 : 0)));
       p[1] = min(255, (int)(g * f + (f > 1 ? 30 : 0)));
       p[2] = min(255, (int)(b * f + (f > 1 ? 30 : 0)));
       p[3] = 255;
     }
-  uint8_t* s = scaleTo(img, S, S, THUMB_S);
-  uint8_t* m = scaleTo(img, S, S, THUMB_F);
-  uint8_t* l = scaleTo(img, S, S, THUMB_L);
+  const Frame fr = findFrame(img, N, N);
+  uint8_t* s = scaleTo(img, N, N, fr, THUMB_S);
+  uint8_t* m = scaleTo(img, N, N, fr, THUMB_F);
+  uint8_t* l = scaleTo(img, N, N, fr, THUMB_L);
   free(img);
   if (s && m && l) deliver(slot, s, m, l);
 }

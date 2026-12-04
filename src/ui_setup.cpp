@@ -83,18 +83,18 @@ static void openPassword(const char* ssid, bool askSsid) {
   char t[80];
   snprintf(t, sizeof(t), ICO_WIFI "  %s", askSsid ? "Network name and password" : ssid);
   lv_obj_t* l = ui_label(b, B18, C_TEXT, t);
-  lv_obj_set_pos(l, 24, 14);
-  int y = 50;
+  lv_obj_set_pos(l, S(24), S(14));
+  int y = S(50);
   if (askSsid) {
     lv_obj_t* st = ui_textarea(b, "Network name (SSID)", false);
-    lv_obj_set_pos(st, 24, y);
-    lv_obj_set_width(st, 360);
+    lv_obj_set_pos(st, S(24), y);
+    lv_obj_set_width(st, S(360));
     lv_obj_add_event_cb(st, [](lv_event_t* e) {
       strlcpy(pendSsid, lv_textarea_get_text((lv_obj_t*)lv_event_get_target(e)), sizeof(pendSsid));
     }, LV_EVENT_VALUE_CHANGED, nullptr);
     pwTa = ui_textarea(b, "Password", true);
-    lv_obj_set_pos(pwTa, 400, y);
-    lv_obj_set_width(pwTa, 300);
+    lv_obj_set_pos(pwTa, S(400), y);
+    lv_obj_set_width(pwTa, S(300));
     lv_obj_t* kb = ui_keyboard(b, st);
     lv_obj_add_event_cb(kb, pwKbCb, LV_EVENT_READY, nullptr);
     auto attach = [](lv_event_t* e) {
@@ -105,20 +105,20 @@ static void openPassword(const char* ssid, bool askSsid) {
     ui_focus(st);
   } else {
     pwTa = ui_textarea(b, "Password", true);
-    lv_obj_set_pos(pwTa, 24, y);
-    lv_obj_set_width(pwTa, 520);
+    lv_obj_set_pos(pwTa, S(24), y);
+    lv_obj_set_width(pwTa, S(520));
     lv_obj_t* kb = ui_keyboard(b, pwTa);
     lv_obj_add_event_cb(kb, pwKbCb, LV_EVENT_READY, nullptr);
     ui_focus(pwTa);
   }
   lv_obj_t* eye = ui_icon_button(b, ICO_VISIBILITY, I24, C_DIM);
-  lv_obj_set_pos(eye, askSsid ? 704 : 552, y + 2);
+  lv_obj_set_pos(eye, askSsid ? S(704) : S(552), y + S(2));
   lv_obj_add_event_cb(eye, pwEyeCb, LV_EVENT_CLICKED, nullptr);
   pwConnect = ui_button(b, "Connect", C_GREEN, true);
-  lv_obj_set_pos(pwConnect, askSsid ? 24 : 610, askSsid ? y + 56 : y + 2);
+  lv_obj_set_pos(pwConnect, askSsid ? S(24) : S(610), askSsid ? y + S(56) : y + S(2));
   lv_obj_add_event_cb(pwConnect, pwConnectCb, LV_EVENT_CLICKED, nullptr);
   pwStatus = ui_label(b, F14, C_DIM, "Only 2.4 GHz networks are supported.");
-  lv_obj_set_pos(pwStatus, askSsid ? 160 : 24, askSsid ? y + 66 : y + 58);
+  lv_obj_set_pos(pwStatus, askSsid ? S(160) : S(24), askSsid ? y + S(66) : y + S(58));
 }
 
 static void netClick(lv_event_t* e) {
@@ -147,7 +147,7 @@ static void fillNetworks(int n) {
       if (WiFi.RSSI(idx[b2]) > WiFi.RSSI(idx[a])) { int t = idx[a]; idx[a] = idx[b2]; idx[b2] = t; }
   for (int k = 0; k < cnt; k++) {
     int i = idx[k];
-    lv_obj_t* r = ui_panel(wifiList, 0, 0, SCREEN_W - 48, 52);
+    lv_obj_t* r = ui_panel(wifiList, 0, 0, SCREEN_W - S(48), S(52));
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(r, C_CARD2, LV_STATE_PRESSED);
     lv_obj_set_user_data(r, strdup(WiFi.SSID(i).c_str()));
@@ -155,12 +155,12 @@ static void fillNetworks(int n) {
     lv_obj_add_event_cb(r, freeSsid, LV_EVENT_DELETE, nullptr);
     int rssi = WiFi.RSSI(i);
     lv_obj_t* ic = ui_label(r, I24, rssi > -67 ? C_GREEN : (rssi > -78 ? C_YELLOW : C_RED), ICO_WIFI);
-    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 14, 0);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, S(14), 0);
     lv_obj_t* nm = ui_label(r, B16, C_TEXT, WiFi.SSID(i).c_str());
-    lv_obj_align(nm, LV_ALIGN_LEFT_MID, 52, 0);
+    lv_obj_align(nm, LV_ALIGN_LEFT_MID, S(52), 0);
     if (WiFi.encryptionType(i) != WIFI_AUTH_OPEN) {
       lv_obj_t* lk = ui_label(r, I20, C_FAINT, ICO_LOCK);
-      lv_obj_align(lk, LV_ALIGN_RIGHT_MID, -16, 0);
+      lv_obj_align(lk, LV_ALIGN_RIGHT_MID, -S(16), 0);
     }
   }
   char t[48];
@@ -175,18 +175,18 @@ void setup_wifi_open(bool firstRun) {
   lv_obj_add_event_cb(wifiOv, wifiOvDeleted, LV_EVENT_DELETE, nullptr);
   lv_obj_t* b = ui_overlay_body(wifiOv);
   wifiScanLbl = ui_label(b, F14, C_DIM, "");
-  lv_obj_set_pos(wifiScanLbl, 24, 16);
+  lv_obj_set_pos(wifiScanLbl, S(24), S(16));
   lv_obj_t* other = ui_button(b, "Other network", C_DIM, false);
-  lv_obj_set_pos(other, SCREEN_W - 340, 6);
+  lv_obj_set_pos(other, SCREEN_W - S(340), S(6));
   lv_obj_add_event_cb(other, otherClick, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* re = ui_button(b, ICO_REFRESH "  Search again", C_GREEN, false);
-  lv_obj_set_pos(re, SCREEN_W - 190, 6);
+  lv_obj_set_pos(re, SCREEN_W - S(190), S(6));
   lv_obj_add_event_cb(re, rescanClick, LV_EVENT_CLICKED, nullptr);
-  wifiList = ui_box(b, 24, 56, SCREEN_W - 48, SCREEN_H - HEADER_H - 6 - 66);
+  wifiList = ui_box(b, S(24), S(56), SCREEN_W - S(48), SCREEN_H - HEADER_H - S(6) - S(66));
   lv_obj_add_flag(wifiList, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(wifiList, LV_DIR_VER);
   lv_obj_set_flex_flow(wifiList, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(wifiList, 8, 0);
+  lv_obj_set_style_pad_row(wifiList, S(8), 0);
   startScan();
 }
 
@@ -229,7 +229,7 @@ static void refreshAddList() {
   strlcpy(addListKey, key, sizeof(addListKey));
   lv_obj_clean(addList);
   for (uint8_t i = 0; i < n; i++) {
-    lv_obj_t* r = ui_panel(addList, 0, 0, SCREEN_W - 48, 64);
+    lv_obj_t* r = ui_panel(addList, 0, 0, SCREEN_W - S(48), S(64));
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(r, C_CARD2, LV_STATE_PRESSED);
     Discovered* d = (Discovered*)malloc(sizeof(Discovered));
@@ -238,19 +238,19 @@ static void refreshAddList() {
     lv_obj_add_event_cb(r, discClick, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(r, freeDisc, LV_EVENT_DELETE, nullptr);
     lv_obj_t* ic = ui_label(r, I32, C_GREEN, ICO_PRINT);
-    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 14, 0);
+    lv_obj_align(ic, LV_ALIGN_LEFT_MID, S(14), 0);
     const char* mn = modelName(d->model);
     lv_obj_t* nm = ui_label(r, B16, C_TEXT, d->name[0] ? d->name : mn);
-    lv_obj_set_pos(nm, 60, 10);
+    lv_obj_set_pos(nm, S(60), S(10));
     char sub[96], bm[40];
     if (d->brand == BRAND_SNAPMAKER) brandModelText(d->brand, d->model, bm, sizeof(bm));   // "Snapmaker U1" / "Klipper"
     else snprintf(bm, sizeof(bm), "%s %s", brandName(d->brand), strcmp(mn, d->name) ? mn : "");
     snprintf(sub, sizeof(sub), "%s   \xC2\xB7   %s%s", bm, d->ip,
              d->brand == BRAND_PRUSA || d->brand == BRAND_SNAPMAKER ? "   \xC2\xB7   beta" : "");
     lv_obj_t* sl = ui_label(r, F12, C_DIM, sub);
-    lv_obj_set_pos(sl, 60, 34);
+    lv_obj_set_pos(sl, S(60), S(34));
     lv_obj_t* add = ui_button(r, ICO_ADD "  Add", C_GREEN, true);
-    lv_obj_align(add, LV_ALIGN_RIGHT_MID, -12, 0);
+    lv_obj_align(add, LV_ALIGN_RIGHT_MID, -S(12), 0);
     lv_obj_remove_flag(add, LV_OBJ_FLAG_CLICKABLE);   // the whole row is the button
   }
   lv_label_set_text(addStatus, n ? ICO_WIFI_FIND "  Printers found on your network - tap one to add it"
@@ -265,20 +265,20 @@ void setup_add_printer_open() {
   addListKey[0] = 0;
   lv_obj_t* b = ui_overlay_body(addOv);
   addStatus = ui_label(b, F14, C_DIM, "");
-  lv_obj_set_pos(addStatus, 24, 16);
+  lv_obj_set_pos(addStatus, S(24), S(16));
   lv_obj_t* sp = lv_spinner_create(b);
-  lv_obj_set_size(sp, 24, 24);
-  lv_obj_set_pos(sp, SCREEN_W - 48, 12);
-  lv_obj_set_style_arc_width(sp, 3, 0);
-  lv_obj_set_style_arc_width(sp, 3, LV_PART_INDICATOR);
+  lv_obj_set_size(sp, S(24), S(24));
+  lv_obj_set_pos(sp, SCREEN_W - S(48), S(12));
+  lv_obj_set_style_arc_width(sp, S(3), 0);
+  lv_obj_set_style_arc_width(sp, S(3), LV_PART_INDICATOR);
   lv_obj_set_style_arc_color(sp, C_TRACK, 0);
   lv_obj_set_style_arc_color(sp, C_GREEN, LV_PART_INDICATOR);
-  addList = ui_box(b, 24, 50, SCREEN_W - 48, 290);
+  addList = ui_box(b, S(24), S(50), SCREEN_W - S(48), S(290));
   lv_obj_add_flag(addList, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(addList, LV_DIR_VER);
   lv_obj_set_flex_flow(addList, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(addList, 8, 0);
-  lv_obj_t* bottom = ui_box(b, 24, SCREEN_H - HEADER_H - 6 - 66, SCREEN_W - 48, 56);
+  lv_obj_set_style_pad_row(addList, S(8), 0);
+  lv_obj_t* bottom = ui_box(b, S(24), SCREEN_H - HEADER_H - S(6) - S(66), SCREEN_W - S(48), S(56));
   lv_obj_t* l = ui_label(bottom, F14, C_DIM, "Printer not listed (other network, search blocked)?");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_t* man = ui_button(bottom, ICO_EDIT "  Enter manually", C_TEXT, false);
@@ -330,7 +330,7 @@ static void buildPics() {
   if (formPic != PIC_AUTO && printer_pic_brand(formPic) >= 0 && printer_pic_brand(formPic) != formBrand) formPic = PIC_AUTO;
   lv_obj_t* cap = ui_label(fPicBox, F12, C_DIM, "PICTURE ON THE CARD");
   lv_obj_set_pos(cap, 0, 0);
-  const int tw = 70, gap = 5;
+  const int tw = S(70), gap = S(5);
   int x = 0;
   // Auto, the maker's pictures, then the fun ones (new pictures are appended to the list)
   uint8_t order[PIC_COUNT];
@@ -340,24 +340,24 @@ static void buildPics() {
   for (uint8_t i = 1; i < PIC_COUNT; i++) if (printer_pic_brand(i) < 0) order[no++] = i;
   for (int k = 0; k < no; k++) {
     uint8_t i = order[k];
-    lv_obj_t* t = ui_panel(fPicBox, x, 20, tw, 96);
+    lv_obj_t* t = ui_panel(fPicBox, x, S(20), tw, S(96));
     x += tw + gap;
     lv_obj_set_style_bg_color(t, C_PANEL, 0);
-    lv_obj_set_style_border_width(t, 2, 0);
-    lv_obj_set_style_radius(t, 10, 0);
+    lv_obj_set_style_border_width(t, S(2), 0);
+    lv_obj_set_style_radius(t, S(10), 0);
     lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(t, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(t, C_PRESSED, LV_STATE_PRESSED);
     lv_obj_add_event_cb(t, picClick, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     lv_obj_t* img = lv_image_create(t);
-    lv_image_set_src(img, printer_pic(i, formModel, 56, formBrand));
-    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, 5);
+    lv_image_set_src(img, printer_pic(i, formModel, S(56), formBrand));
+    lv_obj_align(img, LV_ALIGN_TOP_MID, 0, S(5));
     lv_obj_remove_flag(img, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t* l = ui_label(t, F11, i == PIC_AUTO ? C_DIM : C_TEXT, printer_pic_name(i));
-    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(l, tw - 6);
+    ui_label_one_line(l);
+    lv_obj_set_width(l, tw - S(6));
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -5);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -S(5));
     fPics[i] = t;
   }
   markPic();
@@ -387,8 +387,8 @@ static void showBrand() {
   lv_label_set_text(fMsg, brandHint(formBrand));
   lv_obj_set_style_text_color(fMsg, C_DIM, 0);
   // without the second row of fields, hint and Save move up
-  lv_obj_set_y(fMsg, row2 ? 190 : 124);
-  lv_obj_set_y(fSave, row2 ? 188 : 122);
+  lv_obj_set_y(fMsg, row2 ? S(190) : S(124));
+  lv_obj_set_y(fSave, row2 ? S(188) : S(122));
   buildPics();
 }
 static void brandClick(lv_event_t* e) {
@@ -417,7 +417,7 @@ static lv_obj_t* field(lv_obj_t* parent, int x, int y, int w, const char* cap, c
   lv_obj_t* c = ui_label(parent, F12, C_DIM, cap);
   lv_obj_set_pos(c, x, y);
   lv_obj_t* ta = ui_textarea(parent, ph, false);
-  lv_obj_set_pos(ta, x, y + 18);
+  lv_obj_set_pos(ta, x, y + S(18));
   lv_obj_set_width(ta, w);
   lv_textarea_set_text(ta, val ? val : "");
   lv_obj_add_event_cb(ta, taFocus, LV_EVENT_FOCUSED, nullptr);
@@ -502,37 +502,37 @@ void setup_printer_form(int slot, const Discovered* d) {
   formOv = ui_overlay(slot >= 0 ? "Edit Printer" : "Add Printer", true);
   lv_obj_add_event_cb(formOv, formOvDeleted, LV_EVENT_DELETE, nullptr);
   lv_obj_t* b = ui_overlay_body(formOv);
-  const int w = (SCREEN_W - 48 - 16) / 2;
+  const int w = (SCREEN_W - S(48) - S(16)) / 2;
   // maker (fixed for a printer found by the network search)
   lv_obj_t* mk = ui_label(b, F12, C_DIM, "MAKER");
-  lv_obj_set_pos(mk, 24, 16);
+  lv_obj_set_pos(mk, S(24), S(16));
   for (uint8_t i = 0; i < BRAND_COUNT; i++) {
     lv_obj_t* bt = ui_button(b, i == BRAND_PRUSA ? "Prusa (beta)" : i == BRAND_SNAPMAKER ? "Klipper / U1 (beta)" : brandName(i),
                              C_TEXT, true);
-    lv_obj_set_pos(bt, 90 + i * 162, 6);
-    lv_obj_set_width(bt, 154);
+    lv_obj_set_pos(bt, S(90) + i * S(162), S(6));
+    lv_obj_set_width(bt, S(154));
     lv_obj_add_event_cb(bt, brandClick, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     lv_obj_set_style_opa(bt, LV_OPA_40, LV_STATE_DISABLED);
     if (d && i != brand) lv_obj_add_state(bt, LV_STATE_DISABLED);
     fBrandBtn[i] = bt;
   }
-  const int Y = 54;
-  fName = field(b, 24, Y, w, "NAME ON THE DISPLAY", c.name, "e.g. P1S");
-  fIp = field(b, 24 + w + 16, Y, w, "IP ADDRESS", c.ip, "e.g. 192.168.1.50");
-  fSerial = field(b, 24, Y + 66, w, "SERIAL NUMBER", c.serial, "e.g. 01P00A000000000");
-  fCode = field(b, 24 + w + 16, Y + 66, w, "ACCESS CODE",
+  const int Y = S(54);
+  fName = field(b, S(24), Y, w, "NAME ON THE DISPLAY", c.name, "e.g. P1S");
+  fIp = field(b, S(24) + w + S(16), Y, w, "IP ADDRESS", c.ip, "e.g. 192.168.1.50");
+  fSerial = field(b, S(24), Y + S(66), w, "SERIAL NUMBER", c.serial, "e.g. 01P00A000000000");
+  fCode = field(b, S(24) + w + S(16), Y + S(66), w, "ACCESS CODE",
                 brand == BRAND_PRUSA || brand == BRAND_SNAPMAKER ? secret : c.code, "8 characters");
   fMsg = ui_label(b, F12, C_DIM, "");
-  lv_obj_set_pos(fMsg, 24, Y + 136);
-  lv_obj_set_width(fMsg, SCREEN_W - 48 - 150);
+  lv_obj_set_pos(fMsg, S(24), Y + S(136));
+  lv_obj_set_width(fMsg, SCREEN_W - S(48) - S(150));
   lv_label_set_long_mode(fMsg, LV_LABEL_LONG_WRAP);
   lv_obj_t* save = ui_button(b, ICO_CHECK "  Save", C_GREEN, true);
-  lv_obj_set_pos(save, SCREEN_W - 24 - 120, Y + 134);
-  lv_obj_set_width(save, 120);
+  lv_obj_set_pos(save, SCREEN_W - S(24) - S(120), Y + S(134));
+  lv_obj_set_width(save, S(120));
   lv_obj_add_event_cb(save, formSave, LV_EVENT_CLICKED, nullptr);
   fSave = save;
   ui_textarea_autocap(fName);
-  fPicBox = ui_box(b, 24, Y + 186, SCREEN_W - 48, 120);
+  fPicBox = ui_box(b, S(24), Y + S(186), SCREEN_W - S(48), S(120));
   showBrand();
   // keyboard on top of the picture row, hidden until a field is tapped
   fKb = ui_keyboard(b, nullptr);

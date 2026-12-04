@@ -1,4 +1,5 @@
 #include "board.h"
+#if !BOARD_TAB5   // Waveshare ESP32-S3-Touch-LCD-7 (Tab5: board_tab5.cpp)
 #include <Wire.h>
 #include <lvgl.h>
 #include <esp_lcd_panel_rgb.h>
@@ -422,3 +423,8 @@ void board_init() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touchRead);
 }
+
+void board_brightness(uint8_t) {}   // the backlight of this board cannot be dimmed
+const char* board_name() { return "Waveshare ESP32-S3-Touch-LCD-7"; }
+bool board_power(BoardPower&) { return false; }   // no battery on this board
+#endif

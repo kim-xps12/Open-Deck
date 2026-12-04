@@ -11,16 +11,16 @@
 #include "ui.h"
 #include "printer_art.h"
 
-#define GRID_X   12
-#define GRID_Y   8
-#define GAP      10
+#define GRID_X   S(12)
+#define GRID_Y   S(8)
+#define GAP      S(10)
 #define CARD_W   ((CONTENT_W - 2 * GRID_X - 3 * GAP) / 4)
-#define CARD_H   404
-#define RING     160
-#define RING_Y   92
+#define CARD_H   S(404)
+#define RING     S(160)
+#define RING_Y   S(92)
 #define RCX      (CARD_W / 2)                 // ring center
-#define BELOW_Y  (RING_Y + RING + 10)         // area below the ring
-#define TEMPS_Y  (CARD_H - 72)
+#define BELOW_Y  (RING_Y + RING + S(10))         // area below the ring
+#define TEMPS_Y  (CARD_H - S(72))
 
 struct Card {
   lv_obj_t *card = nullptr, *name, *state, *wifi, *more, *handle;
@@ -43,7 +43,7 @@ static lv_point_t grabOff;
 //  arcs; squeezing them with a transform was slow (every frame), so the ring is computed
 //  here only when the percentage or color changes, with smooth edges and round ends.
 // ---------------------------------------------------------------------
-#define RING_W 8
+#define RING_W S(8)
 static uint8_t*       ringBuf[MAX_PRINTERS];
 static lv_image_dsc_t ringDsc[MAX_PRINTERS];
 static int16_t        ringPct[MAX_PRINTERS];
@@ -174,7 +174,7 @@ static void handleEvent(lv_event_t* e) {
     grabOff.y = p.y - ga.y1 + sy - lv_obj_get_y(c.card);
     lv_obj_move_foreground(c.card);
     lv_obj_set_style_border_color(c.card, C_TEXT, 0);
-    lv_obj_set_style_border_width(c.card, 2, 0);
+    lv_obj_set_style_border_width(c.card, S(2), 0);
     lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
   } else if (code == LV_EVENT_PRESSING && dragSlot == s) {
     int x = p.x - ga.x1 - grabOff.x;
@@ -220,12 +220,12 @@ static lv_obj_t* centered(lv_obj_t* parent, const lv_font_t* f, lv_color_t col, 
 
 static lv_obj_t* tempCell(lv_obj_t* parent, int x, int w, ArtIcon icon, const char* cap) {
   lv_obj_t* i = lv_image_create(parent);   // drawn icon (nozzle / bed)
-  lv_image_set_src(i, icon_art(icon, 22, C_DIM));
-  lv_obj_align(i, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, 5);
+  lv_image_set_src(i, icon_art(icon, S(22), C_DIM));
+  lv_obj_align(i, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, S(5));
   lv_obj_t* v = ui_label(parent, S14, C_TEXT, "");
-  lv_obj_align(v, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, 30);
+  lv_obj_align(v, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, S(30));
   lv_obj_t* c = ui_label(parent, F11, C_DIM, cap);
-  lv_obj_align(c, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, 49);
+  lv_obj_align(c, LV_ALIGN_TOP_MID, x + w / 2 - CARD_W / 2, S(49));
   return v;
 }
 
@@ -242,26 +242,26 @@ static void buildCard(uint8_t s, int pos) {
 
   // drag handle top middle
   c.handle = ui_drag_dots(k, C_FAINT);
-  lv_obj_set_pos(c.handle, CARD_W / 2 - 13, 6);
+  lv_obj_set_pos(c.handle, CARD_W / 2 - S(13), S(6));
   lv_obj_add_flag(c.handle, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_ext_click_area(c.handle, 16);
+  lv_obj_set_ext_click_area(c.handle, S(16));
   lv_obj_remove_flag(c.handle, LV_OBJ_FLAG_SCROLL_CHAIN);
   lv_obj_remove_flag(c.handle, LV_OBJ_FLAG_EVENT_BUBBLE);
   lv_obj_add_event_cb(c.handle, handleEvent, LV_EVENT_ALL, u);
 
   c.name = ui_label(k, B20, C_TEXT, "");
-  lv_obj_set_pos(c.name, 16, 30);
-  lv_obj_set_width(c.name, CARD_W - 84);
-  lv_label_set_long_mode(c.name, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(c.name, S(16), S(30));
+  lv_obj_set_width(c.name, CARD_W - S(84));
+  ui_label_one_line(c.name);
   c.state = ui_label(k, S14, C_DIM, "");
-  lv_obj_set_pos(c.state, 16, 58);
-  lv_obj_set_width(c.state, CARD_W - 32);
-  lv_label_set_long_mode(c.state, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(c.state, S(16), S(58));
+  lv_obj_set_width(c.state, CARD_W - S(32));
+  ui_label_one_line(c.state);
   c.wifi = ui_label(k, I20, C_TEXT, ICO_WIFI);
-  lv_obj_set_pos(c.wifi, CARD_W - 64, 32);
+  lv_obj_set_pos(c.wifi, CARD_W - S(64), S(32));
   c.more = ui_icon_button(k, ICO_MORE_VERT, I24, C_TEXT);
-  lv_obj_set_pos(c.more, CARD_W - 42, 22);
-  lv_obj_set_size(c.more, 36, 40);
+  lv_obj_set_pos(c.more, CARD_W - S(42), S(22));
+  lv_obj_set_size(c.more, S(36), S(40));
   lv_obj_add_event_cb(c.more, moreClick, LV_EVENT_CLICKED, u);
 
   // ring: drawn by renderRing() as an image (elliptical so it looks round on the panel)
@@ -272,30 +272,30 @@ static void buildCard(uint8_t s, int pos) {
   ringPct[s] = -1;
   c.ringBox = ui_box(k, RCX - RING / 2, RING_Y, RING, RING);   // contents of the ring
   lv_obj_remove_flag(c.ringBox, LV_OBJ_FLAG_CLICKABLE);
-  c.pct = centered(c.ringBox, B24, C_TEXT, "", 16);
+  c.pct = centered(c.ringBox, B24, C_TEXT, "", S(16));
   c.img = lv_image_create(c.ringBox);
   lv_image_set_inner_align(c.img, LV_IMAGE_ALIGN_CENTER);
   lv_obj_set_size(c.img, THUMB_S, THUMB_S);
-  lv_obj_align(c.img, LV_ALIGN_TOP_MID, 0, 50);
+  lv_obj_align(c.img, LV_ALIGN_TOP_MID, 0, S(50));
   lv_obj_remove_flag(c.img, LV_OBJ_FLAG_CLICKABLE);
   c.art = lv_image_create(c.ringBox);   // printer drawing when idle
   lv_image_set_inner_align(c.art, LV_IMAGE_ALIGN_CENTER);
   lv_obj_set_size(c.art, THUMB_S, THUMB_S);
-  lv_obj_align(c.art, LV_ALIGN_TOP_MID, 0, 18);
+  lv_obj_align(c.art, LV_ALIGN_TOP_MID, 0, S(18));
   lv_obj_remove_flag(c.art, LV_OBJ_FLAG_CLICKABLE);
-  c.sym = centered(c.ringBox, I48, C_DIM, "", 34);
-  c.symTxt = centered(c.ringBox, S16, C_DIM, "", 88);
-  c.symSub = centered(c.ringBox, F12, C_DIM, "", 110);
+  c.sym = centered(c.ringBox, I48, C_DIM, "", S(34));
+  c.symTxt = centered(c.ringBox, S16, C_DIM, "", S(88));
+  c.symSub = centered(c.ringBox, F12, C_DIM, "", S(110));
 
   // below the ring: time left (printing) or an action button
-  c.remV = centered(k, B20, C_TEXT, "", BELOW_Y + 4);
-  c.remL = centered(k, F11, C_DIM, "REMAINING", BELOW_Y + 30);
-  c.eta = centered(k, F12, C_DIM, "", BELOW_Y + 46);
+  c.remV = centered(k, B20, C_TEXT, "", BELOW_Y + S(4));
+  c.remL = centered(k, F11, C_DIM, "REMAINING", BELOW_Y + S(30));
+  c.eta = centered(k, F12, C_DIM, "", BELOW_Y + S(46));
   c.act = lv_button_create(k);
   lv_obj_remove_style_all(c.act);
-  lv_obj_set_size(c.act, CARD_W - 40, 42);
-  lv_obj_align(c.act, LV_ALIGN_TOP_MID, 0, BELOW_Y + 8);
-  lv_obj_set_style_radius(c.act, 10, 0);
+  lv_obj_set_size(c.act, CARD_W - S(40), S(42));
+  lv_obj_align(c.act, LV_ALIGN_TOP_MID, 0, BELOW_Y + S(8));
+  lv_obj_set_style_radius(c.act, S(10), 0);
   lv_obj_set_style_bg_color(c.act, C_PANEL2, 0);
   lv_obj_set_style_bg_opa(c.act, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(c.act, C_PRESSED, LV_STATE_PRESSED);
@@ -310,44 +310,44 @@ static void buildCard(uint8_t s, int pos) {
   lv_obj_set_size(c.finImg, THUMB_F, THUMB_F);
   lv_obj_set_pos(c.finImg, RCX - THUMB_F / 2, RING_Y);
   lv_obj_remove_flag(c.finImg, LV_OBJ_FLAG_CLICKABLE);
-  c.finBadge = ui_box(k, RCX - TW(40) / 2, RING_Y + THUMB_F + 12, TW(40), 40);
+  c.finBadge = ui_box(k, RCX - TW(S(40)) / 2, RING_Y + THUMB_F + S(12), TW(S(40)), S(40));
   lv_obj_set_style_radius(c.finBadge, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_color(c.finBadge, C_PANEL, 0);
   lv_obj_set_style_bg_opa(c.finBadge, LV_OPA_COVER, 0);
   lv_obj_set_style_border_color(c.finBadge, C_BLUE, 0);
-  lv_obj_set_style_border_width(c.finBadge, 2, 0);
+  lv_obj_set_style_border_width(c.finBadge, S(2), 0);
   lv_obj_t* chk = ui_label(c.finBadge, I24, C_BLUE, ICO_CHECK);
   lv_obj_center(chk);
-  c.finTitle = centered(k, S16, C_TEXT, "Finished", RING_Y + THUMB_F + 60);
-  c.finTime = centered(k, F14, C_DIM, "", RING_Y + THUMB_F + 82);
+  c.finTitle = centered(k, S16, C_TEXT, "Finished", RING_Y + THUMB_F + S(60));
+  c.finTime = centered(k, F14, C_DIM, "", RING_Y + THUMB_F + S(82));
 
   // temperatures + active filament
-  c.temps = ui_box(k, 0, TEMPS_Y, CARD_W, 72);
-  lv_obj_t* line = ui_box(c.temps, 12, 0, CARD_W - 24, 1);
+  c.temps = ui_box(k, 0, TEMPS_Y, CARD_W, S(72));
+  lv_obj_t* line = ui_box(c.temps, S(12), 0, CARD_W - S(24), S(1));
   lv_obj_set_style_bg_color(line, C_BORDER, 0);
   lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-  int cw = (CARD_W - 16) / 3;
-  c.noz = tempCell(c.temps, 8, cw, ART_NOZZLE, "NOZZLE");
-  c.bed = tempCell(c.temps, 8 + cw, cw, ART_BED, "BED");
+  int cw = (CARD_W - S(16)) / 3;
+  c.noz = tempCell(c.temps, S(8), cw, ART_NOZZLE, "NOZZLE");
+  c.bed = tempCell(c.temps, S(8) + cw, cw, ART_BED, "BED");
   // AMS cell: tap -> Filament page of this printer
   lv_obj_t* ams = lv_button_create(c.temps);
   lv_obj_remove_style_all(ams);
-  lv_obj_set_pos(ams, 8 + 2 * cw, 2);
-  lv_obj_set_size(ams, cw, 68);
-  lv_obj_set_style_radius(ams, 10, 0);
+  lv_obj_set_pos(ams, S(8) + 2 * cw, S(2));
+  lv_obj_set_size(ams, cw, S(68));
+  lv_obj_set_style_radius(ams, S(10), 0);
   lv_obj_set_style_bg_color(ams, C_PRESSED, 0);
   lv_obj_set_style_bg_opa(ams, LV_OPA_COVER, LV_STATE_PRESSED);
   lv_obj_add_event_cb(ams, amsClick, LV_EVENT_CLICKED, u);
   lv_obj_remove_flag(ams, LV_OBJ_FLAG_EVENT_BUBBLE);
-  c.amsDot = ui_box(ams, cw / 2 - TW(18) / 2, 6, TW(18), 18);
+  c.amsDot = ui_box(ams, cw / 2 - TW(S(18)) / 2, S(6), TW(S(18)), S(18));
   lv_obj_set_style_radius(c.amsDot, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(c.amsDot, LV_OPA_COVER, 0);
   lv_obj_set_style_border_color(c.amsDot, C_FAINT, 0);
-  lv_obj_set_style_border_width(c.amsDot, 1, 0);
+  lv_obj_set_style_border_width(c.amsDot, S(1), 0);
   c.amsV = ui_label(ams, S14, C_TEXT, "");
-  lv_obj_align(c.amsV, LV_ALIGN_TOP_MID, 0, 28);
+  lv_obj_align(c.amsV, LV_ALIGN_TOP_MID, 0, S(28));
   lv_obj_t* al = ui_label(ams, F11, C_DIM, "AMS");
-  lv_obj_align(al, LV_ALIGN_TOP_MID, 0, 47);
+  lv_obj_align(al, LV_ALIGN_TOP_MID, 0, S(47));
 
   cards_update(s);
   cards_update_thumb(s);
@@ -361,13 +361,13 @@ void cards_build(lv_obj_t* parent) {
   dragSlot = -1;
   if (!g_orderCount) {   // printers are added in the settings
     lv_obj_t* ico = ui_label(parent, I48, C_FAINT, ICO_PRINT);
-    lv_obj_align(ico, LV_ALIGN_CENTER, 0, -70);
+    lv_obj_align(ico, LV_ALIGN_CENTER, 0, -S(70));
     lv_obj_t* t = ui_label(parent, B20, C_TEXT, "No printers yet");
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, -18);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, -S(18));
     lv_obj_t* s = ui_label(parent, F14, C_DIM, "Add your printers in the settings.");
-    lv_obj_align(s, LV_ALIGN_CENTER, 0, 12);
+    lv_obj_align(s, LV_ALIGN_CENTER, 0, S(12));
     lv_obj_t* b = ui_button(parent, ICO_SETTINGS " Open Settings", C_GREEN, true);
-    lv_obj_align(b, LV_ALIGN_CENTER, 0, 66);
+    lv_obj_align(b, LV_ALIGN_CENTER, 0, S(66));
     lv_obj_add_event_cb(b, openSettings, LV_EVENT_CLICKED, nullptr);
     return;
   }
@@ -411,7 +411,7 @@ void cards_update(uint8_t s) {
   // colored card edge: every state except offline (white when idle)
   bool edge = job || j == ST_PAUSE || j == ST_FAILED || fin || j == ST_IDLE || auth;
   if (dragSlot != s) {
-    lv_obj_set_style_border_width(c.card, edge ? 2 : 0, 0);
+    lv_obj_set_style_border_width(c.card, edge ? S(2) : 0, 0);
     lv_obj_set_style_border_color(c.card, j == ST_IDLE ? C_TEXT : col, 0);
   }
 
@@ -433,7 +433,7 @@ void cards_update(uint8_t s) {
   show(c.act, act != nullptr);
   if (act) {
     ui_set_text(c.actLbl, act);
-    lv_obj_align(c.act, LV_ALIGN_TOP_MID, 0, fin ? CARD_H - 54 : BELOW_Y + 8);
+    lv_obj_align(c.act, LV_ALIGN_TOP_MID, 0, fin ? CARD_H - S(54) : BELOW_Y + S(8));
   }
 
   // time left below the ring (printing / preparing only)
@@ -455,7 +455,7 @@ void cards_update(uint8_t s) {
   }
 
   if (fin) {
-    lv_obj_set_y(c.finBadge, g_hasThumb[s] ? RING_Y + THUMB_F + 12 : RING_Y + 40);
+    lv_obj_set_y(c.finBadge, g_hasThumb[s] ? RING_Y + THUMB_F + S(12) : RING_Y + S(40));
     b[0] = 0;
     if (st.finishedAt) {
       struct tm t, n;
@@ -486,7 +486,7 @@ void cards_update(uint8_t s) {
   if (job) {
     snprintf(b, sizeof(b), "%d%%", st.percent);
     ui_set_text(c.pct, b);
-    lv_obj_align(c.pct, LV_ALIGN_TOP_MID, 0, imageInRing ? 16 : 58);
+    lv_obj_align(c.pct, LV_ALIGN_TOP_MID, 0, imageInRing ? S(16) : S(58));
   }
 
   const char *sym = nullptr, *txt = "", *sub = "";
@@ -504,7 +504,7 @@ void cards_update(uint8_t s) {
   show(c.symTxt, sym != nullptr);
   show(c.symSub, sym != nullptr && sub[0]);
   if (sym) {
-    lv_obj_align(c.symTxt, LV_ALIGN_TOP_MID, 0, art ? 116 : 90);
+    lv_obj_align(c.symTxt, LV_ALIGN_TOP_MID, 0, art ? S(116) : S(90));
     ui_set_text(c.sym, sym);
     lv_obj_set_style_text_color(c.sym, sc, 0);
     ui_set_text(c.symTxt, txt);

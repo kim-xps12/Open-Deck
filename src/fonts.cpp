@@ -1,4 +1,5 @@
 #include "fonts.h"
+#include "board.h"   // S(): font sizes follow the screen scale
 
 extern "C" {
 extern const uint8_t ttf_medium[];
@@ -23,29 +24,29 @@ static lv_font_t* mk(const uint8_t* d, size_t n, int size, size_t cache, const l
 }
 
 void fonts_init() {
-  I16 = mk(ttf_icons, ttf_icons_size, 16, 32, nullptr);
-  I20 = mk(ttf_icons, ttf_icons_size, 20, 32, nullptr);
-  I24 = mk(ttf_icons, ttf_icons_size, 24, 32, nullptr);
-  I28 = mk(ttf_icons, ttf_icons_size, 28, 24, nullptr);
-  I32 = mk(ttf_icons, ttf_icons_size, 32, 16, nullptr);
-  I48 = mk(ttf_icons, ttf_icons_size, 48, 8, nullptr);
+  I16 = mk(ttf_icons, ttf_icons_size, S(16), 32, nullptr);
+  I20 = mk(ttf_icons, ttf_icons_size, S(20), 32, nullptr);
+  I24 = mk(ttf_icons, ttf_icons_size, S(24), 32, nullptr);
+  I28 = mk(ttf_icons, ttf_icons_size, S(28), 24, nullptr);
+  I32 = mk(ttf_icons, ttf_icons_size, S(32), 16, nullptr);
+  I48 = mk(ttf_icons, ttf_icons_size, S(48), 8, nullptr);
 
-  F11 = mk(ttf_medium, ttf_medium_size, 11, 96, I16);
-  F12 = mk(ttf_medium, ttf_medium_size, 12, 128, I16);
-  F14 = mk(ttf_medium, ttf_medium_size, 14, 128, I16);
-  F16 = mk(ttf_medium, ttf_medium_size, 16, 128, I20);
+  F11 = mk(ttf_medium, ttf_medium_size, S(11), 96, I16);
+  F12 = mk(ttf_medium, ttf_medium_size, S(12), 128, I16);
+  F14 = mk(ttf_medium, ttf_medium_size, S(14), 128, I16);
+  F16 = mk(ttf_medium, ttf_medium_size, S(16), 128, I20);
 
-  S12 = mk(ttf_semibold, ttf_semibold_size, 12, 96, I16);
-  S14 = mk(ttf_semibold, ttf_semibold_size, 14, 128, I16);
-  S16 = mk(ttf_semibold, ttf_semibold_size, 16, 128, I20);
-  S18 = mk(ttf_semibold, ttf_semibold_size, 18, 96, I20);
+  S12 = mk(ttf_semibold, ttf_semibold_size, S(12), 96, I16);
+  S14 = mk(ttf_semibold, ttf_semibold_size, S(14), 128, I16);
+  S16 = mk(ttf_semibold, ttf_semibold_size, S(16), 128, I20);
+  S18 = mk(ttf_semibold, ttf_semibold_size, S(18), 96, I20);
 
-  B14  = mk(ttf_bold, ttf_bold_size, 14, 96, I16);
-  B16  = mk(ttf_bold, ttf_bold_size, 16, 96, I20);
-  B18  = mk(ttf_bold, ttf_bold_size, 18, 96, I20);
-  B20  = mk(ttf_bold, ttf_bold_size, 20, 96, I24);
-  B24  = mk(ttf_bold, ttf_bold_size, 24, 96, I24);
-  B28  = mk(ttf_bold, ttf_bold_size, 28, 64, I32);
-  B36  = mk(ttf_bold, ttf_bold_size, 36, 32, I32);
-  B120 = mk(ttf_bold, ttf_bold_size, 120, 16, nullptr);
+  B14  = mk(ttf_bold, ttf_bold_size, S(14), 96, I16);
+  B16  = mk(ttf_bold, ttf_bold_size, S(16), 96, I20);
+  B18  = mk(ttf_bold, ttf_bold_size, S(18), 96, I20);
+  B20  = mk(ttf_bold, ttf_bold_size, S(20), 96, I24);
+  B24  = mk(ttf_bold, ttf_bold_size, S(24), 96, I24);
+  B28  = mk(ttf_bold, ttf_bold_size, S(28), 64, I32);
+  B36  = mk(ttf_bold, ttf_bold_size, S(36), 32, I32);
+  B120 = mk(ttf_bold, ttf_bold_size, S(120), 16, nullptr);
 }

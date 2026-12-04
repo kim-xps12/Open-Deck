@@ -13,11 +13,17 @@
 //   addprinter B IP NAME   add a printer without the form (B: 0 Bambu Lab, 1 Creality)
 //   remove N      remove printer slot N
 //   theme N       look (0 Bambu Lab, 1 White, 2 Prusa, 3 Colorful), restarts
-//   set K V       bright 40-100, nmode 0-2, nfrom / nto hour, sbg file ("-" = standard, "*" = random)
+//   set K V       bright 40-100, nmode 0-2, nfrom / nto hour, sbg file ("-" = standard, "*" = random),
+//                 tz POSIX time zone (e.g. JST-9)
 //   sdnew P / sdput P B64   write a file on the SD card (P like /backgrounds/x.jpg), in base64 pieces
 //   backup        write the SD backup now
 //   tap X Y [ms]  simulated finger press at X, Y (screen pixels, default 120 ms)
 //   mem           free memory and the lowest free stack of the UI task so far
+//   power         battery voltage, current and level (Tab5)
+//   probe         Tab5: charging off for 1 s, battery voltage every 50 ms (battery present?)
+//   powertest     Tab5: power measurement on battery (pull USB when asked), ~8 min
+//   powerlog      Tab5: results of the power measurement
+//   thumb N       the large preview image of printer slot N as hex lines (#THUMB w h, #H..., #THUMB-END)
 //   demo 1|0      switch test mode on / off (restarts)
 //   docs 1|0      plain top bar (name "Open Deck", no TEST MODE mark) until restart
 //   hold N        test mode: stop cycling, printer i shows state (i + N) % 8; "hold -1" cycles again
@@ -33,6 +39,30 @@
 #include <mbedtls/base64.h>
 #include <esp_rom_crc.h>
 #include <esp_heap_caps.h>
+
+#if BOARD_TAB5
+// Tab5 (USB Serial/JTAG): bytes that reached the chip before Serial.begin() leave their
+// "packet received" flag cleared by begin(). Then the receive interrupt never comes again
+// and nothing is read. In that state the bytes are taken from the hardware here; after
+// that the interrupt works again.
+#include <hal/usb_serial_jtag_ll.h>
+static uint8_t  stuckBuf[64];
+static uint32_t stuckLen = 0, stuckPos = 0;
+static int rxByte() {
+  if (stuckPos < stuckLen) return stuckBuf[stuckPos++];
+  int c = Serial.read();
+  if (c >= 0) return c;
+  if (usb_serial_jtag_ll_rxfifo_data_available() &&
+      !(usb_serial_jtag_ll_get_intraw_mask() & USB_SERIAL_JTAG_INTR_SERIAL_OUT_RECV_PKT)) {
+    stuckLen = usb_serial_jtag_ll_read_rxfifo(stuckBuf, sizeof(stuckBuf));
+    stuckPos = 0;
+    if (stuckPos < stuckLen) return stuckBuf[stuckPos++];
+  }
+  return -1;
+}
+#else
+static int rxByte() { return Serial.read(); }
+#endif
 
 // The picture is packed on the fly into 360-byte parts (no big buffer: PSRAM can be
 // nearly full with 8 printers). Each part goes out as one text line with its CRC.
@@ -116,8 +146,9 @@ static void sendShot(int baud) {
   uint8_t len = 0;
   uint32_t until = millis() + 10000;
   while (millis() < until) {
-    if (!Serial.available()) { delay(2); continue; }
-    char c = Serial.read();
+    int ci = rxByte();
+    if (ci < 0) { delay(2); continue; }
+    char c = (char)ci;
     if (c == '\r') continue;
     if (c != '\n') { if (len < sizeof(line) - 1) line[len++] = c; continue; }
     line[len] = 0;
@@ -168,7 +199,7 @@ static void runCommand(char* cmd) {
     Serial.println("#OK restarting");
     delay(100);
     ESP.restart();
-  } else if (!strcmp(cmd, "set") && arg) {   // set bright|nmode|nfrom|nto|sbg <value>
+  } else if (!strcmp(cmd, "set") && arg) {   // set bright|nmode|nfrom|nto|sbg|tz <value>
     char key[12] = "", val[40] = "";
     sscanf(arg, "%11s %39[^\n]", key, val);
     if (!strcmp(key, "bright")) g_set.bright = atoi(val);
@@ -176,6 +207,7 @@ static void runCommand(char* cmd) {
     else if (!strcmp(key, "nfrom")) g_set.nightFrom = atoi(val);
     else if (!strcmp(key, "nto")) g_set.nightTo = atoi(val);
     else if (!strcmp(key, "sbg")) strlcpy(g_set.saverBg, strcmp(val, "-") ? val : "", sizeof(g_set.saverBg));
+    else if (!strcmp(key, "tz")) { strlcpy(g_set.tz, val, sizeof(g_set.tz)); setenv("TZ", g_set.tz, 1); tzset(); }
     else { Serial.println("#ERR unknown setting"); return; }
     storage_save_settings();
   } else if ((!strcmp(cmd, "sdnew") || !strcmp(cmd, "sdput")) && arg) {   // sdnew <path> / sdput <path> <base64>
@@ -217,6 +249,33 @@ static void runCommand(char* cmd) {
     sscanf(arg, "%d %d %d", &x, &y, &ms);
     board_fake_touch(x, y, ms);
   }
+  else if (!strcmp(cmd, "thumb") && slotOk) {   // thumb N: large preview image as hex lines (B, G, R, A)
+    const lv_image_dsc_t& d = g_thL[n];
+    if (!g_hasThumb[n] || !d.data) { Serial.println("#ERR no preview image"); return; }
+    Serial.printf("#THUMB %u %u\n", (unsigned)d.header.w, (unsigned)d.header.h);
+    static const char* hx = "0123456789abcdef";
+    char line[2 + 256 + 2];
+    const size_t total = (size_t)d.header.w * d.header.h * 4;
+    for (size_t i = 0; i < total; i += 128) {
+      int k = 0;
+      line[k++] = '#'; line[k++] = 'H';
+      for (size_t j = i; j < i + 128 && j < total; j++) { line[k++] = hx[d.data[j] >> 4]; line[k++] = hx[d.data[j] & 15]; }
+      line[k++] = '\n';
+      Serial.write((const uint8_t*)line, k);
+    }
+    Serial.println("#THUMB-END");
+  }
+  else if (!strcmp(cmd, "power")) {   // battery: voltage, current, level
+    BoardPower pw = {};
+    if (!board_power(pw)) { Serial.println("#ERR no battery measurement on this board"); return; }
+    Serial.printf("#POWER %d mV, %d mA, %d %%, battery %d, charging %d, external %d\n", pw.mv, pw.ma, pw.percent,
+                  pw.battery, pw.charging, pw.external);
+  }
+#if BOARD_TAB5
+  else if (!strcmp(cmd, "probe")) { void board_power_probe(); board_power_probe(); }
+  else if (!strcmp(cmd, "powertest")) { void powertest_start(); powertest_start(); }
+  else if (!strcmp(cmd, "powerlog")) { void powertest_log(); powertest_log(); }
+#endif
   else if (!strcmp(cmd, "name")) settings_name_edit();
   else if (!strcmp(cmd, "mem")) {
     Serial.printf("#MEM internal %u (largest %u), PSRAM %u (largest %u), loop stack free %u\n",
@@ -241,8 +300,9 @@ static void runCommand(char* cmd) {
 void serial_cmd_poll() {
   static char line[480];   // long enough for "sdput" lines
   static uint16_t len = 0;
-  while (Serial.available()) {
-    char c = Serial.read();
+  int ci;
+  while ((ci = rxByte()) >= 0) {
+    char c = (char)ci;
     if (c == '\r') continue;
     if (c == '\n') {
       line[len] = 0;

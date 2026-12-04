@@ -6,37 +6,37 @@
 // =====================================================================
 //  Filament: one printer at a time (selector row on top), 4 slots per row
 // =====================================================================
-#define SLOT_W ((CONTENT_W - 24 - 3 * 10) / 4)
+#define SLOT_W ((CONTENT_W - S(24) - 3 * S(10)) / 4)
 
 static lv_obj_t* filList = nullptr;
 static int8_t    filSel = -1;   // selected printer slot
 
 static void slotChip(lv_obj_t* parent, const Tray& t, bool active, const char* name) {
-  lv_obj_t* c = ui_box(parent, 0, 0, SLOT_W, 76);
-  lv_obj_set_style_radius(c, 12, 0);
+  lv_obj_t* c = ui_box(parent, 0, 0, SLOT_W, S(76));
+  lv_obj_set_style_radius(c, S(12), 0);
   lv_obj_set_style_bg_color(c, C_PANEL, 0);
   lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
   lv_obj_set_style_border_color(c, C_GREEN, 0);
-  lv_obj_set_style_border_width(c, active ? 2 : 0, 0);
-  lv_obj_t* dot = ui_box(c, 14, 16, TW(44), 44);   // TW: looks round on the panel
+  lv_obj_set_style_border_width(c, active ? S(2) : 0, 0);
+  lv_obj_t* dot = ui_box(c, S(14), S(16), TW(S(44)), S(44));   // TW: looks round on the panel
   lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_color(dot, lv_color_hex(t.color), 0);
   lv_obj_set_style_bg_opa(dot, t.present ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_color(dot, C_FAINT, 0);
-  lv_obj_set_style_border_width(dot, t.present ? 1 : 2, 0);
+  lv_obj_set_style_border_width(dot, t.present ? S(1) : S(2), 0);
   lv_obj_t* n = ui_label(c, F11, active ? C_GREEN : C_DIM, active ? "IN USE" : name);
-  lv_obj_set_pos(n, 70, 12);
+  lv_obj_set_pos(n, S(70), S(12));
   if (active) {
     lv_obj_t* n2 = ui_label(c, F11, C_DIM, name);
-    lv_obj_set_pos(n2, 116, 12);
+    lv_obj_set_pos(n2, S(116), S(12));
   }
   lv_obj_t* ty = ui_label(c, B18, t.present ? C_TEXT : C_FAINT, t.present ? t.type : "Empty");
-  lv_obj_set_pos(ty, 70, 28);
+  lv_obj_set_pos(ty, S(70), S(28));
   if (t.present && t.remain >= 0) {
     char b[16];
     snprintf(b, sizeof(b), "%d%%", t.remain);
     lv_obj_t* r = ui_label(c, F12, C_DIM, b);
-    lv_obj_set_pos(r, 70, 52);
+    lv_obj_set_pos(r, S(70), S(52));
   }
 }
 
@@ -110,9 +110,9 @@ static void buildFilamentList() {
 void page_filament_build(lv_obj_t* parent) {
   if (filSel < 0 || !g_snapUsed[filSel]) filSel = g_orderCount ? g_order[0] : -1;
   // printer selector
-  lv_obj_t* sel = ui_box(parent, 12, 8, CONTENT_W - 24, 40);
+  lv_obj_t* sel = ui_box(parent, S(12), S(8), CONTENT_W - S(24), S(40));
   lv_obj_set_flex_flow(sel, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(sel, 8, 0);
+  lv_obj_set_style_pad_column(sel, S(8), 0);
   lv_obj_add_flag(sel, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(sel, LV_DIR_HOR);
   lv_obj_set_scrollbar_mode(sel, LV_SCROLLBAR_MODE_OFF);
@@ -125,11 +125,11 @@ void page_filament_build(lv_obj_t* parent) {
 
   filList = lv_obj_create(parent);
   lv_obj_remove_style_all(filList);
-  lv_obj_set_size(filList, CONTENT_W - 24, LV_SIZE_CONTENT);
-  lv_obj_set_pos(filList, 12, 60);
+  lv_obj_set_size(filList, CONTENT_W - S(24), LV_SIZE_CONTENT);
+  lv_obj_set_pos(filList, S(12), S(60));
   lv_obj_set_flex_flow(filList, LV_FLEX_FLOW_ROW_WRAP);
-  lv_obj_set_style_pad_row(filList, 10, 0);
-  lv_obj_set_style_pad_column(filList, 10, 0);
+  lv_obj_set_style_pad_row(filList, S(10), 0);
+  lv_obj_set_style_pad_column(filList, S(10), 0);
   lv_obj_remove_flag(filList, LV_OBJ_FLAG_SCROLLABLE);
   buildFilamentList();
 }
@@ -146,7 +146,7 @@ void page_filament_update() {
 // =====================================================================
 #define HIST_FILE  "/hist.bin"
 #define HIST_MAX   100
-#define HIST_THUMB 56
+#define HIST_THUMB S(56)
 #define HIST_TW    TW(HIST_THUMB)   // stored narrower: panel pixels are not square
 
 struct HistRec {
@@ -243,13 +243,13 @@ static void historyStats(lv_obj_t* parent) {
   }
   f.close();
   if (!total) return;
-  lv_obj_t* box = ui_panel(parent, 12, 8, CONTENT_W - 24 - 182, 58);
+  lv_obj_t* box = ui_panel(parent, S(12), S(8), CONTENT_W - S(24) - S(182), S(58));
   lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
   char b[160];
   snprintf(b, sizeof(b), ICO_BAR_CHART "  %d prints   \xC2\xB7   %d %% successful   \xC2\xB7   %lu h %02lu min printing", total,
            ok * 100 / total, (unsigned long)(sec / 3600), (unsigned long)(sec % 3600 / 60));
   lv_obj_t* l = ui_label(box, S14, C_TEXT, b);
-  lv_obj_set_pos(l, 12, 8);
+  lv_obj_set_pos(l, S(12), S(8));
   // per printer, most print time first
   for (int i = 0; i < np; i++)
     for (int j = i + 1; j < np; j++)
@@ -262,24 +262,24 @@ static void historyStats(lv_obj_t* parent) {
     strlcat(b, t, sizeof(b));
   }
   l = ui_label(box, F12, C_DIM, b);
-  lv_obj_set_pos(l, 12, 32);
-  lv_obj_set_width(l, CONTENT_W - 24 - 182 - 24);
-  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_pos(l, S(12), S(32));
+  lv_obj_set_width(l, CONTENT_W - S(24) - S(182) - S(24));
+  ui_label_one_line(l);
 }
 
 void page_history_build(lv_obj_t* parent) {
   lv_obj_t* clr = ui_button(parent, ICO_DELETE " Clear history", C_TEXT, false);
-  lv_obj_set_pos(clr, CONTENT_W - 12 - 170, 8);
-  lv_obj_set_width(clr, 170);
+  lv_obj_set_pos(clr, CONTENT_W - S(12) - S(170), S(8));
+  lv_obj_set_width(clr, S(170));
   lv_obj_add_event_cb(clr, clearCb, LV_EVENT_CLICKED, nullptr);
   historyStats(parent);
 
   lv_obj_t* list = lv_obj_create(parent);
   lv_obj_remove_style_all(list);
-  lv_obj_set_size(list, CONTENT_W - 24, LV_SIZE_CONTENT);
-  lv_obj_set_pos(list, 12, 76);
+  lv_obj_set_size(list, CONTENT_W - S(24), LV_SIZE_CONTENT);
+  lv_obj_set_pos(list, S(12), S(76));
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(list, 8, 0);
+  lv_obj_set_style_pad_row(list, S(8), 0);
   lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(list, histDelete, LV_EVENT_DELETE, nullptr);
 
@@ -287,9 +287,9 @@ void page_history_build(lv_obj_t* parent) {
   size_t n = f ? f.size() / sizeof(HistRec) : 0;
   if (!n) {
     lv_obj_t* ico = ui_label(parent, I48, C_FAINT, ICO_HISTORY);
-    lv_obj_align(ico, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_align(ico, LV_ALIGN_CENTER, 0, -S(30));
     lv_obj_t* t = ui_label(parent, F14, C_DIM, "Finished and failed prints will show up here.");
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, 20);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, S(20));
     if (f) f.close();
     return;
   }
@@ -299,10 +299,10 @@ void page_history_build(lv_obj_t* parent) {
     HistRec r;
     f.seek(i * sizeof(HistRec));
     if (f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) break;
-    lv_obj_t* row = ui_panel(list, 0, 0, CONTENT_W - 24, 66);
+    lv_obj_t* row = ui_panel(list, 0, 0, CONTENT_W - S(24), S(66));
     lv_obj_set_pos(row, 0, 0);
-    lv_obj_t* box = ui_box(row, 8, 4, HIST_THUMB, HIST_THUMB);
-    lv_obj_set_style_radius(box, 8, 0);
+    lv_obj_t* box = ui_box(row, S(8), S(4), HIST_THUMB, HIST_THUMB);
+    lv_obj_set_style_radius(box, S(8), 0);
     lv_obj_set_style_bg_color(box, C_CARD2, 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
     bool img = false;
@@ -334,9 +334,9 @@ void page_history_build(lv_obj_t* parent) {
       lv_obj_center(ph);
     }
     lv_obj_t* nm = ui_label(row, B16, C_TEXT, r.name);
-    lv_obj_set_pos(nm, 80, 12);
-    lv_obj_set_width(nm, 480);
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(nm, S(80), S(12));
+    lv_obj_set_width(nm, S(480));
+    ui_label_one_line(nm);
     char sub[96], when[24], dur[16] = "";
     time_t e = r.end;
     struct tm t;
@@ -349,16 +349,16 @@ void page_history_build(lv_obj_t* parent) {
       snprintf(sub, sizeof(sub), "%s   \xC2\xB7   %s", r.printer, when);
     }
     lv_obj_t* sl = ui_label(row, F12, C_DIM, sub);
-    lv_obj_set_pos(sl, 80, 36);
+    lv_obj_set_pos(sl, S(80), S(36));
     lv_color_t rc = r.result ? C_RED : C_BLUE;
-    lv_obj_t* chip = ui_box(row, 0, 0, LV_SIZE_CONTENT, 28);
-    lv_obj_set_style_radius(chip, 14, 0);
+    lv_obj_t* chip = ui_box(row, 0, 0, LV_SIZE_CONTENT, S(28));
+    lv_obj_set_style_radius(chip, S(14), 0);
     lv_obj_set_style_bg_color(chip, rc, 0);
     lv_obj_set_style_bg_opa(chip, LV_OPA_20, 0);
-    lv_obj_set_style_pad_hor(chip, 12, 0);
+    lv_obj_set_style_pad_hor(chip, S(12), 0);
     lv_obj_t* cl = ui_label(chip, B14, rc, r.result ? ICO_PRIORITY " FAILED" : ICO_CHECK " FINISHED");
     lv_obj_align(cl, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_align(chip, LV_ALIGN_RIGHT_MID, -14, 0);
+    lv_obj_align(chip, LV_ALIGN_RIGHT_MID, -S(14), 0);
   }
   f.close();
 }
@@ -383,9 +383,9 @@ static lv_obj_t* section(lv_obj_t* list, const char* icon, const char* title) {
   lv_obj_set_size(p, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(p, C_CARD, 0);
   lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(p, 12, 0);
-  lv_obj_set_style_pad_all(p, 14, 0);
-  lv_obj_set_style_pad_row(p, 10, 0);
+  lv_obj_set_style_radius(p, S(12), 0);
+  lv_obj_set_style_pad_all(p, S(14), 0);
+  lv_obj_set_style_pad_row(p, S(10), 0);
   lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
   lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
   char t[64];
@@ -395,7 +395,7 @@ static lv_obj_t* section(lv_obj_t* list, const char* icon, const char* title) {
 }
 
 static lv_obj_t* row(lv_obj_t* parent, int h) {
-  lv_obj_t* r = ui_box(parent, 0, 0, 10, h);
+  lv_obj_t* r = ui_box(parent, 0, 0, S(10), h);
   lv_obj_set_width(r, lv_pct(100));
   return r;
 }
@@ -405,20 +405,20 @@ static lv_obj_t* dropdown(lv_obj_t* parent, const char* opts, int sel, int w) {
   lv_dropdown_set_options(d, opts);
   lv_dropdown_set_selected(d, sel);
   lv_dropdown_set_symbol(d, ICO_EXPAND_MORE);
-  lv_obj_set_size(d, w, 40);
+  lv_obj_set_size(d, w, S(40));
   lv_obj_set_style_text_font(d, F14, 0);
   lv_obj_set_style_text_color(d, C_TEXT, 0);
   lv_obj_set_style_bg_color(d, C_CARD2, 0);
   lv_obj_set_style_border_color(d, C_BORDER, 0);
-  lv_obj_set_style_radius(d, 10, 0);
-  lv_obj_set_style_pad_ver(d, 11, 0);
+  lv_obj_set_style_radius(d, S(10), 0);
+  lv_obj_set_style_pad_ver(d, S(11), 0);
   lv_obj_t* l = lv_dropdown_get_list(d);
   lv_obj_set_style_text_font(l, F14, 0);
   lv_obj_set_style_bg_color(l, C_CARD2, 0);
   lv_obj_set_style_text_color(l, C_TEXT, 0);
   lv_obj_set_style_border_color(l, C_BORDER, 0);
   lv_obj_set_style_bg_color(l, C_GREEN, LV_PART_SELECTED | LV_STATE_CHECKED);
-  lv_obj_set_style_max_height(l, 260, 0);
+  lv_obj_set_style_max_height(l, S(260), 0);
   return d;
 }
 
@@ -552,13 +552,13 @@ void settings_name_edit() {
   nameTa = ui_textarea(b, "e.g. My Print Farm", false);
   lv_textarea_set_max_length(nameTa, sizeof(g_set.appName) - 1);
   lv_textarea_set_text(nameTa, g_set.appName);
-  lv_obj_set_pos(nameTa, 24, 20);
-  lv_obj_set_width(nameTa, SCREEN_W - 48 - 140);
+  lv_obj_set_pos(nameTa, S(24), S(20));
+  lv_obj_set_width(nameTa, SCREEN_W - S(48) - S(140));
   ui_textarea_autocap(nameTa);
   ui_focus(nameTa);
   lv_obj_t* save = ui_button(b, ICO_CHECK " Save", C_GREEN, true);
-  lv_obj_set_pos(save, SCREEN_W - 24 - 124, 22);
-  lv_obj_set_width(save, 124);
+  lv_obj_set_pos(save, SCREEN_W - S(24) - S(124), S(22));
+  lv_obj_set_width(save, S(124));
   lv_obj_add_event_cb(save, nameSave, LV_EVENT_CLICKED, nullptr);
   lv_obj_t* kb = ui_keyboard(b, nameTa);
   lv_obj_add_event_cb(kb, nameSave, LV_EVENT_READY, nullptr);
@@ -567,16 +567,16 @@ void settings_name_edit() {
 void page_settings_build(lv_obj_t* parent) {
   lv_obj_t* list = lv_obj_create(parent);
   lv_obj_remove_style_all(list);
-  lv_obj_set_size(list, CONTENT_W - 24, LV_SIZE_CONTENT);
-  lv_obj_set_pos(list, 12, 4);
+  lv_obj_set_size(list, CONTENT_W - S(24), LV_SIZE_CONTENT);
+  lv_obj_set_pos(list, S(12), S(4));
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_row(list, 10, 0);
+  lv_obj_set_style_pad_row(list, S(10), 0);
   lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLLABLE);
   char b[128];
 
   // ---- WiFi ----
   lv_obj_t* s = section(list, ICO_WIFI, "WiFi");
-  lv_obj_t* r = row(s, 40);
+  lv_obj_t* r = row(s, S(40));
   if (WiFi.status() == WL_CONNECTED)
     snprintf(b, sizeof(b), "Connected to %s   \xC2\xB7   %s   \xC2\xB7   %d dBm", g_set.ssid, WiFi.localIP().toString().c_str(),
              (int)WiFi.RSSI());
@@ -592,22 +592,22 @@ void page_settings_build(lv_obj_t* parent) {
   s = section(list, ICO_PRINT, "Printers");
   for (uint8_t p = 0; p < g_orderCount; p++) {
     uint8_t slot = g_order[p];
-    r = row(s, 48);
+    r = row(s, S(48));
     lv_obj_t* n = ui_label(r, B16, C_TEXT, g_snapCfg[slot].name);
-    lv_obj_set_pos(n, 0, 2);
+    lv_obj_set_pos(n, 0, S(2));
     char mt[48];
     brandModelText(printer_brand(slot), g_snapCfg[slot].model, mt, sizeof(mt));
     snprintf(b, sizeof(b), "%s   \xC2\xB7   %s   \xC2\xB7   %s", mt, g_snapCfg[slot].ip, ui_state_text(slot));
     lv_obj_t* d = ui_label(r, F12, C_DIM, b);
-    lv_obj_set_pos(d, 0, 26);
+    lv_obj_set_pos(d, 0, S(26));
     lv_obj_t* del = ui_button(r, ICO_DELETE, C_RED, false);
     lv_obj_align(del, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(del, removePrinter, LV_EVENT_CLICKED, (void*)(intptr_t)slot);
     lv_obj_t* ed = ui_button(r, ICO_EDIT "  Edit", C_TEXT, false);
-    lv_obj_align(ed, LV_ALIGN_RIGHT_MID, -70, 0);
+    lv_obj_align(ed, LV_ALIGN_RIGHT_MID, -S(70), 0);
     lv_obj_add_event_cb(ed, editPrinter, LV_EVENT_CLICKED, (void*)(intptr_t)slot);
   }
-  r = row(s, 40);
+  r = row(s, S(40));
   btn = ui_button(r, ICO_ADD "  Add Printer", C_GREEN, false);
   lv_obj_align(btn, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_add_event_cb(btn, addPrinter, LV_EVENT_CLICKED, nullptr);
@@ -617,36 +617,36 @@ void page_settings_build(lv_obj_t* parent) {
 
   // ---- Display ----
   s = section(list, ICO_SCHEDULE, "Display & Time");
-  r = row(s, 44);
+  r = row(s, S(44));
   snprintf(b, sizeof(b), "Dashboard name:  %s", g_set.appName);
   l = ui_label(r, F14, C_DIM, b);
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   btn = ui_button(r, ICO_EDIT " Change", C_TEXT, false);
   lv_obj_align(btn, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(btn, nameEdit, LV_EVENT_CLICKED, nullptr);
-  r = row(s, 44);
+  r = row(s, S(44));
   l = ui_label(r, F14, C_DIM, "Clock screensaver when no print is running");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   int sel = 0;
   for (int i = 0; i < 6; i++) if (SAVER_MIN[i] == g_set.saverMin) sel = i;
-  lv_obj_t* dd = dropdown(r, "Off\nAfter 1 minute\nAfter 2 minutes\nAfter 5 minutes\nAfter 10 minutes\nAfter 30 minutes", sel, 260);
+  lv_obj_t* dd = dropdown(r, "Off\nAfter 1 minute\nAfter 2 minutes\nAfter 5 minutes\nAfter 10 minutes\nAfter 30 minutes", sel, S(260));
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, saverChanged, LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_t* pv = ui_button(r, ICO_VISIBILITY " Preview", C_TEXT, false);
-  lv_obj_align(pv, LV_ALIGN_RIGHT_MID, -270, 0);
+  lv_obj_align(pv, LV_ALIGN_RIGHT_MID, -S(270), 0);
   lv_obj_add_event_cb(pv, [](lv_event_t*) { saver_preview(); }, LV_EVENT_CLICKED, nullptr);
-  r = row(s, 44);
+  r = row(s, S(44));
   l = ui_label(r, F14, C_DIM, "Time zone");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   sel = 0;
   for (int i = 0; i < (int)(sizeof(TZ_VALUES) / sizeof(TZ_VALUES[0])); i++)
     if (!strcmp(TZ_VALUES[i], g_set.tz)) sel = i;
-  dd = dropdown(r, TZ_NAMES, sel, 340);
+  dd = dropdown(r, TZ_NAMES, sel, S(340));
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, tzChanged, LV_EVENT_VALUE_CHANGED, nullptr);
 
   // look
-  r = row(s, 44);
+  r = row(s, S(44));
   l = ui_label(r, F14, C_DIM, "Look");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   {
@@ -655,26 +655,26 @@ void page_settings_build(lv_obj_t* parent) {
       if (i) strlcat(opts, "\n", sizeof(opts));
       strlcat(opts, theme_name(i), sizeof(opts));
     }
-    dd = dropdown(r, opts, g_set.theme < THEME_COUNT ? g_set.theme : 0, 260);
+    dd = dropdown(r, opts, g_set.theme < THEME_COUNT ? g_set.theme : 0, S(260));
   }
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, themeChanged, LV_EVENT_VALUE_CHANGED, nullptr);
 
   // brightness
-  r = row(s, 44);
+  r = row(s, S(44));
   l = ui_label(r, F14, C_DIM, "Brightness");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   sel = 0;
   for (int i = 0; i < 5; i++) if (BRIGHT[i] == g_set.bright) sel = i;
-  dd = dropdown(r, "100 %\n85 %\n70 %\n55 %\n40 %", sel, 260);
+  dd = dropdown(r, "100 %\n85 %\n70 %\n55 %\n40 %", sel, S(260));
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, brightChanged, LV_EVENT_VALUE_CHANGED, nullptr);
 
   // night mode
-  r = row(s, 44);
+  r = row(s, S(44));
   l = ui_label(r, F14, C_DIM, "Night mode");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-  dd = dropdown(r, "Off\nDarker\nScreen off (tap to wake)", g_set.nightMode <= 2 ? g_set.nightMode : 0, 250);
+  dd = dropdown(r, "Off\nDarker\nScreen off (tap to wake)", g_set.nightMode <= 2 ? g_set.nightMode : 0, S(250));
   lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_add_event_cb(dd, nightModeChanged, LV_EVENT_VALUE_CHANGED, nullptr);
   static char hours[24 * 6];
@@ -685,25 +685,25 @@ void page_settings_build(lv_obj_t* parent) {
       strlcat(hours, t, sizeof(hours));
     }
   }
-  lv_obj_t* hTo = dropdown(r, hours, g_set.nightTo % 24, 110);
-  lv_obj_align(hTo, LV_ALIGN_RIGHT_MID, -262, 0);
+  lv_obj_t* hTo = dropdown(r, hours, g_set.nightTo % 24, S(110));
+  lv_obj_align(hTo, LV_ALIGN_RIGHT_MID, -S(262), 0);
   lv_obj_add_event_cb(hTo, nightToChanged, LV_EVENT_VALUE_CHANGED, nullptr);
-  lv_obj_t* hFrom = dropdown(r, hours, g_set.nightFrom % 24, 110);
-  lv_obj_align(hFrom, LV_ALIGN_RIGHT_MID, -400, 0);
+  lv_obj_t* hFrom = dropdown(r, hours, g_set.nightFrom % 24, S(110));
+  lv_obj_align(hFrom, LV_ALIGN_RIGHT_MID, -S(400), 0);
   lv_obj_add_event_cb(hFrom, nightFromChanged, LV_EVENT_VALUE_CHANGED, nullptr);
   l = ui_label(r, F14, C_DIM, "to");
-  lv_obj_align(l, LV_ALIGN_RIGHT_MID, -378, 0);
+  lv_obj_align(l, LV_ALIGN_RIGHT_MID, -S(378), 0);
 
   // ---- SD card ----
   s = section(list, ICO_SD, "SD card");
   if (!sd_ok()) {
-    r = row(s, 40);
+    r = row(s, S(40));
     l = ui_label(r, F14, C_DIM, "No SD card found. With a card (FAT32): own screensaver backgrounds,\n"
                                 "preview images kept over restarts and a backup of printers and settings.");
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_set_height(r, 48);
+    lv_obj_set_height(r, S(48));
   } else {
-    r = row(s, 44);
+    r = row(s, S(44));
     char inf[128];
     sd_info(inf, sizeof(inf));
     l = ui_label(r, F14, C_DIM, inf);
@@ -716,7 +716,7 @@ void page_settings_build(lv_obj_t* parent) {
       ui_toast(t);
       ui_show_tab(TAB_SETTINGS);
     }, LV_EVENT_CLICKED, nullptr);
-    r = row(s, 44);
+    r = row(s, S(44));
     l = ui_label(r, F14, C_DIM, "Screensaver background (JPG files in /backgrounds)");
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
     static char names[16][40];
@@ -729,33 +729,33 @@ void page_settings_build(lv_obj_t* parent) {
       strlcat(opts, names[i], sizeof(opts));
       if (!strcmp(g_set.saverBg, names[i])) sel = i + 2;
     }
-    dd = dropdown(r, opts, sel, 260);
+    dd = dropdown(r, opts, sel, S(260));
     lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(dd, saverBgChanged, LV_EVENT_VALUE_CHANGED, nullptr);
-    r = row(s, 56);
+    r = row(s, S(56));
     char info[180];
     backup_info(info, sizeof(info));
     l = ui_label(r, F12, C_DIM, info);
-    lv_obj_set_width(l, 450);
+    lv_obj_set_width(l, S(450));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
     btn = ui_button(r, ICO_RESTART " Restore", C_TEXT, false);
     lv_obj_align(btn, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_add_event_cb(btn, restoreCb, LV_EVENT_CLICKED, nullptr);
     btn = ui_button(r, ICO_SD " Back up now", C_TEXT, false);
-    lv_obj_align(btn, LV_ALIGN_RIGHT_MID, -140, 0);
+    lv_obj_align(btn, LV_ALIGN_RIGHT_MID, -S(140), 0);
     lv_obj_add_event_cb(btn, backupCb, LV_EVENT_CLICKED, nullptr);
   }
 
   // ---- Test mode ----
   s = section(list, ICO_INFO, "Test mode");
-  r = row(s, 56);
+  r = row(s, S(56));
   l = ui_label(r, F14, C_DIM,
                g_demo ? "Test mode is ON: 8 sample printers step through every status.\nWiFi and your printers are paused."
                       : "Shows 8 sample printers that step through every status.\nWiFi and your printers are paused while it is on.");
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_t* sw = lv_switch_create(r);
-  lv_obj_set_size(sw, 64, 34);
+  lv_obj_set_size(sw, S(64), S(34));
   lv_obj_align(sw, LV_ALIGN_RIGHT_MID, 0, 0);
   lv_obj_set_style_bg_color(sw, C_PANEL2, 0);
   lv_obj_set_style_bg_color(sw, C_ORANGE, LV_PART_INDICATOR | LV_STATE_CHECKED);
@@ -764,7 +764,7 @@ void page_settings_build(lv_obj_t* parent) {
 
   // ---- Firmware ----
   s = section(list, ICO_UPDATE, "Firmware");
-  r = row(s, 60);
+  r = row(s, S(60));
   snprintf(b, sizeof(b), "Version " FW_VERSION "\nUpdate over WiFi: Arduino IDE > Tools > Port > \"" OTA_HOSTNAME "\"");
   l = ui_label(r, F14, C_DIM, b);
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);

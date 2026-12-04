@@ -8,6 +8,13 @@ lv_obj_t* ui_label(lv_obj_t* parent, const lv_font_t* f, lv_color_t c, const cha
   return l;
 }
 
+// One line, cut with "..." when too long. LVGL only cuts a label whose height is fixed;
+// with the default (height = content) it wraps into more lines instead.
+void ui_label_one_line(lv_obj_t* l) {
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_height(l, lv_font_get_line_height(lv_obj_get_style_text_font(l, 0)));
+}
+
 lv_obj_t* ui_box(lv_obj_t* parent, int x, int y, int w, int h) {
   lv_obj_t* o = lv_obj_create(parent);
   lv_obj_remove_style_all(o);
@@ -21,7 +28,7 @@ lv_obj_t* ui_panel(lv_obj_t* parent, int x, int y, int w, int h) {
   lv_obj_t* o = ui_box(parent, x, y, w, h);
   lv_obj_set_style_bg_color(o, C_PANEL, 0);
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, 12, 0);
+  lv_obj_set_style_radius(o, S(12), 0);
   return o;
 }
 
@@ -29,9 +36,9 @@ lv_obj_t* ui_panel(lv_obj_t* parent, int x, int y, int w, int h) {
 lv_obj_t* ui_button(lv_obj_t* parent, const char* text, lv_color_t col, bool filled) {
   lv_obj_t* b = lv_button_create(parent);
   lv_obj_remove_style_all(b);
-  lv_obj_set_height(b, 40);
-  lv_obj_set_style_pad_hor(b, 18, 0);
-  lv_obj_set_style_radius(b, 8, 0);
+  lv_obj_set_height(b, S(40));
+  lv_obj_set_style_pad_hor(b, S(18), 0);
+  lv_obj_set_style_radius(b, S(8), 0);
   lv_obj_set_style_bg_color(b, filled ? col : C_PANEL2, 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(b, filled ? lv_color_darken(col, 40) : C_PRESSED, LV_STATE_PRESSED);
@@ -44,8 +51,8 @@ lv_obj_t* ui_button(lv_obj_t* parent, const char* text, lv_color_t col, bool fil
 lv_obj_t* ui_icon_button(lv_obj_t* parent, const char* icon, const lv_font_t* f, lv_color_t col) {
   lv_obj_t* b = lv_button_create(parent);
   lv_obj_remove_style_all(b);
-  lv_obj_set_size(b, 40, 40);
-  lv_obj_set_style_radius(b, 8, 0);
+  lv_obj_set_size(b, S(40), S(40));
+  lv_obj_set_style_radius(b, S(8), 0);
   lv_obj_set_style_bg_color(b, C_PRESSED, 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -64,15 +71,15 @@ lv_obj_t* ui_overlay(const char* title, bool closable) {
   lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_set_style_bg_color(ov, C_BG, 0);
   lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0);
-  lv_obj_t* hdr = ui_box(ov, 0, 0, SCREEN_W, HEADER_H + 6);
+  lv_obj_t* hdr = ui_box(ov, 0, 0, SCREEN_W, HEADER_H + S(6));
   lv_obj_t* t = ui_label(hdr, B24, C_TEXT, title);
-  lv_obj_align(t, LV_ALIGN_LEFT_MID, 24, 0);
+  lv_obj_align(t, LV_ALIGN_LEFT_MID, S(24), 0);
   if (closable) {
     lv_obj_t* x = ui_icon_button(hdr, ICO_CLOSE, I28, C_TEXT);
-    lv_obj_align(x, LV_ALIGN_RIGHT_MID, -14, 0);
+    lv_obj_align(x, LV_ALIGN_RIGHT_MID, -S(14), 0);
     lv_obj_add_event_cb(x, overlayCloseCb, LV_EVENT_CLICKED, ov);
   }
-  lv_obj_t* body = ui_box(ov, 0, HEADER_H + 6, SCREEN_W, SCREEN_H - HEADER_H - 6);
+  lv_obj_t* body = ui_box(ov, 0, HEADER_H + S(6), SCREEN_W, SCREEN_H - HEADER_H - S(6));
   lv_obj_set_user_data(ov, body);
   return ov;
 }
@@ -107,21 +114,21 @@ lv_obj_t* ui_textarea(lv_obj_t* parent, const char* placeholder, bool password) 
   lv_textarea_set_one_line(ta, true);
   lv_textarea_set_placeholder_text(ta, placeholder);
   lv_textarea_set_password_mode(ta, password);
-  lv_obj_set_height(ta, 44);
+  lv_obj_set_height(ta, S(44));
   lv_obj_set_style_text_font(ta, F16, 0);
   lv_obj_set_style_text_color(ta, C_TEXT, 0);
   lv_obj_set_style_bg_color(ta, C_PANEL, 0);
-  lv_obj_set_style_border_width(ta, 2, 0);
+  lv_obj_set_style_border_width(ta, S(2), 0);
   lv_obj_set_style_border_color(ta, C_PANEL, 0);
   lv_obj_set_style_border_color(ta, C_GREEN, LV_STATE_FOCUSED);
-  lv_obj_set_style_radius(ta, 8, 0);
-  lv_obj_set_style_pad_ver(ta, 10, 0);
+  lv_obj_set_style_radius(ta, S(8), 0);
+  lv_obj_set_style_pad_ver(ta, S(10), 0);
   lv_obj_set_style_text_color(ta, C_FAINT, LV_PART_TEXTAREA_PLACEHOLDER);
   // cursor: blinking green bar (the theme's cursor is dark and invisible on the dark field).
   // Tapping into the text moves the cursor there (LVGL's cursor_click_pos, on by default).
   lv_obj_set_style_bg_opa(ta, LV_OPA_TRANSP, LV_PART_CURSOR);
   lv_obj_set_style_border_side(ta, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR | LV_STATE_FOCUSED);
-  lv_obj_set_style_border_width(ta, 2, LV_PART_CURSOR | LV_STATE_FOCUSED);
+  lv_obj_set_style_border_width(ta, S(2), LV_PART_CURSOR | LV_STATE_FOCUSED);
   lv_obj_set_style_border_color(ta, C_GREEN, LV_PART_CURSOR | LV_STATE_FOCUSED);
   lv_obj_set_style_border_opa(ta, LV_OPA_COVER, LV_PART_CURSOR | LV_STATE_FOCUSED);
   lv_obj_set_style_anim_duration(ta, 500, LV_PART_CURSOR | LV_STATE_FOCUSED);
@@ -254,20 +261,20 @@ lv_obj_t* ui_keyboard(lv_obj_t* parent, lv_obj_t* ta) {
   lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, MAP_UC, CTRL_UC);
   lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, MAP_SP, CTRL_SP);
   lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
-  lv_obj_set_size(kb, SCREEN_W, 236);
+  lv_obj_set_size(kb, SCREEN_W, S(236));
   lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_bg_color(kb, C_SIDEBAR, 0);
   lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
   lv_obj_set_style_border_width(kb, 0, 0);
   lv_obj_set_style_radius(kb, 0, 0);
-  lv_obj_set_style_pad_all(kb, 6, 0);
-  lv_obj_set_style_pad_gap(kb, 6, 0);
+  lv_obj_set_style_pad_all(kb, S(6), 0);
+  lv_obj_set_style_pad_gap(kb, S(6), 0);
   // built-in font: it contains LVGL's keyboard symbols (backspace, enter, shift)
   lv_obj_set_style_text_font(kb, &lv_font_montserrat_20, LV_PART_ITEMS);
   lv_obj_set_style_text_color(kb, C_TEXT, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(kb, C_PANEL2, LV_PART_ITEMS);
   lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
-  lv_obj_set_style_radius(kb, 6, LV_PART_ITEMS);
+  lv_obj_set_style_radius(kb, S(6), LV_PART_ITEMS);
   lv_obj_set_style_border_width(kb, 0, LV_PART_ITEMS);
   lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
   lv_obj_set_style_bg_color(kb, C_PANEL, LV_PART_ITEMS | LV_STATE_CHECKED);
@@ -284,11 +291,11 @@ void ui_toast(const char* text) {
   lv_obj_set_size(t, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_style_bg_color(t, C_PANEL2, 0);
   lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(t, 8, 0);
-  lv_obj_set_style_pad_hor(t, 20, 0);
-  lv_obj_set_style_pad_ver(t, 12, 0);
+  lv_obj_set_style_radius(t, S(8), 0);
+  lv_obj_set_style_pad_hor(t, S(20), 0);
+  lv_obj_set_style_pad_ver(t, S(12), 0);
   ui_label(t, S14, C_TEXT, text);
-  lv_obj_align(t, LV_ALIGN_BOTTOM_MID, SIDEBAR_W / 2, -20);
+  lv_obj_align(t, LV_ALIGN_BOTTOM_MID, SIDEBAR_W / 2, -S(20));
   lv_obj_delete_delayed(t, 2600);
 }
 
@@ -328,31 +335,31 @@ void ui_confirm2(const char* title, const char* text, const char* ok, lv_color_t
   lv_obj_set_style_bg_opa(bg, LV_OPA_60, 0);
   lv_obj_add_event_cb(bg, confirmFree, LV_EVENT_DELETE, c);
 
-  lv_obj_t* box = ui_panel(bg, 0, 0, 440, 210);
+  lv_obj_t* box = ui_panel(bg, 0, 0, S(440), S(210));
   lv_obj_center(box);
   lv_obj_t* t = ui_label(box, B20, C_TEXT, title);
-  lv_obj_set_pos(t, 24, 22);
+  lv_obj_set_pos(t, S(24), S(22));
   lv_obj_t* tx = ui_label(box, F14, C_DIM, text);
-  lv_obj_set_width(tx, 392);
+  lv_obj_set_width(tx, S(392));
   lv_label_set_long_mode(tx, LV_LABEL_LONG_WRAP);
-  lv_obj_set_pos(tx, 24, 60);
+  lv_obj_set_pos(tx, S(24), S(60));
 
   lv_obj_t* cancel = ui_button(box, "Cancel", C_TEXT, false);
-  lv_obj_align(cancel, LV_ALIGN_BOTTOM_RIGHT, -140, -20);
+  lv_obj_align(cancel, LV_ALIGN_BOTTOM_RIGHT, -S(140), -S(20));
   lv_obj_add_event_cb(cancel, confirmBtn, LV_EVENT_CLICKED, c);
   lv_obj_t* okb = ui_button(box, ok, okCol, true);
   lv_obj_set_user_data(okb, (void*)1);
-  lv_obj_align(okb, LV_ALIGN_BOTTOM_RIGHT, -20, -20);
+  lv_obj_align(okb, LV_ALIGN_BOTTOM_RIGHT, -S(20), -S(20));
   lv_obj_add_event_cb(okb, confirmBtn, LV_EVENT_CLICKED, c);
 }
 
 // 6 dots, 3 in a row, 2 rows: the drag handle
 lv_obj_t* ui_drag_dots(lv_obj_t* parent, lv_color_t col) {
-  lv_obj_t* h = ui_box(parent, 0, 0, 26, 18);
+  lv_obj_t* h = ui_box(parent, 0, 0, S(26), S(18));
   for (int r = 0; r < 2; r++)
     for (int c = 0; c < 3; c++) {
-      lv_obj_t* d = ui_box(h, 3 + c * 8, 3 + r * 8, 4, 4);
-      lv_obj_set_style_radius(d, 2, 0);
+      lv_obj_t* d = ui_box(h, S(3) + c * S(8), S(3) + r * S(8), S(4), S(4));
+      lv_obj_set_style_radius(d, S(2), 0);
       lv_obj_set_style_bg_color(d, col, 0);
       lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
       lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
@@ -363,10 +370,10 @@ lv_obj_t* ui_drag_dots(lv_obj_t* parent, lv_color_t col) {
 // Row of small colored rectangles, one per filament slot (like the printer's own screen).
 // The slot in use is drawn taller.
 lv_obj_t* ui_color_squares(lv_obj_t* parent, const PrinterState& s, int maxCount, int w, int h) {
-  lv_obj_t* row = ui_box(parent, 0, 0, LV_SIZE_CONTENT, h + 4);
+  lv_obj_t* row = ui_box(parent, 0, 0, LV_SIZE_CONTENT, h + S(4));
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lv_obj_set_style_pad_column(row, 5, 0);
+  lv_obj_set_style_pad_column(row, S(5), 0);
   lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);   // taps go to the parent
   int aAms = -1, aSlot = -1;
   bool aok = ui_active_tray(s, aAms, aSlot);
@@ -374,15 +381,15 @@ lv_obj_t* ui_color_squares(lv_obj_t* parent, const PrinterState& s, int maxCount
   for (uint8_t i = 0; i < s.trayCount && n < maxCount; i++) {
     const Tray& t = s.trays[i];
     bool active = aok && t.ams == aAms && t.slot == aSlot;
-    lv_obj_t* q = ui_box(row, 0, 0, w, active ? h + 4 : h);
+    lv_obj_t* q = ui_box(row, 0, 0, w, active ? h + S(4) : h);
     lv_obj_remove_flag(q, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(q, 2, 0);
+    lv_obj_set_style_radius(q, S(2), 0);
     if (t.present) {
       lv_obj_set_style_bg_color(q, lv_color_hex(t.color), 0);
       lv_obj_set_style_bg_opa(q, LV_OPA_COVER, 0);
     } else {
       lv_obj_set_style_border_color(q, C_FAINT, 0);
-      lv_obj_set_style_border_width(q, 1, 0);
+      lv_obj_set_style_border_width(q, S(1), 0);
     }
     n++;
   }
