@@ -24,6 +24,7 @@ bool backup_write() {
   s["pass"] = g_set.pass;
   s["tz"] = g_set.tz;
   s["saver"] = g_set.saverMin;
+  s["saverLast"] = g_set.saverLast;
   s["app"] = g_set.appName;
   s["theme"] = g_set.theme;
   s["bright"] = g_set.bright;
@@ -129,6 +130,7 @@ bool backup_restore() {
   strlcpy(g_set.appName, s["app"] | g_set.appName, sizeof(g_set.appName));
   strlcpy(g_set.saverBg, s["sbg"] | "", sizeof(g_set.saverBg));
   g_set.saverMin = s["saver"] | g_set.saverMin;
+  g_set.saverLast = s["saverLast"] | g_set.saverLast;
   g_set.theme = s["theme"] | g_set.theme;
   g_set.bright = s["bright"] | g_set.bright;
   g_set.nightMode = s["nmode"] | g_set.nightMode;

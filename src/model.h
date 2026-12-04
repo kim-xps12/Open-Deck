@@ -110,6 +110,7 @@ struct Settings {
   char    pass[65];
   char    tz[64];
   uint8_t saverMin;               // 0 = screensaver off
+  uint8_t saverLast;              // last saverMin above 0: the moon button switches back to it
   uint16_t finishKeepMin;         // show "Finished"/"Failed" this long, then "Idle" (0 = until next print)
   char    appName[48];            // shown in the top bar and on the screensaver
   uint8_t theme;                  // ThemeId (ui.h)

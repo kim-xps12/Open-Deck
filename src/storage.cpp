@@ -31,6 +31,9 @@ void storage_load() {
   if (!prefs.isKey("tz") || !prefs.getString("tz", g_set.tz, sizeof(g_set.tz))) strlcpy(g_set.tz, DEFAULT_TZ, sizeof(g_set.tz));
   g_demo = DEMO_MODE || (prefs.isKey("demo") && prefs.getBool("demo", false));
   g_set.saverMin = prefs.getUChar("saver", 5);
+  g_set.saverLast = prefs.isKey("saverL") ? prefs.getUChar("saverL", 5) : 5;
+  if (g_set.saverMin) g_set.saverLast = g_set.saverMin;
+  if (!g_set.saverLast) g_set.saverLast = 5;
   g_set.finishKeepMin = prefs.getUShort("keep", 60);
   if (!prefs.isKey("app") || !prefs.getString("app", g_set.appName, sizeof(g_set.appName))) strlcpy(g_set.appName, DEFAULT_APP_NAME, sizeof(g_set.appName));
   g_set.theme = prefs.isKey("theme") ? prefs.getUChar("theme", 0) : 0;
@@ -124,6 +127,7 @@ void storage_save_settings() {
   prefs.putString("app", g_set.appName);
   // only write what changed: NVS space is small and shared with WiFi
   auto putU8 = [](const char* k, uint8_t v) { if (!prefs.isKey(k) || prefs.getUChar(k, 0) != v) prefs.putUChar(k, v); };
+  putU8("saverL", g_set.saverLast);
   putU8("theme", g_set.theme);
   putU8("bright", g_set.bright);
   putU8("nmode", g_set.nightMode);

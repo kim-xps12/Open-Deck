@@ -208,6 +208,32 @@ static void batteryTick(bool now) {
   lv_obj_set_style_text_color(batPct, p.percent <= 15 && !p.charging ? C_RED : C_TEXT, 0);
 }
 
+// ---------------------------------------------------------------------
+//  Moon button in the top bar: tap = automatic screensaver on / off (dim moon = off; on
+//  goes back to the last time chosen, 5 minutes at first), hold = screensaver now.
+// ---------------------------------------------------------------------
+static lv_obj_t* saverBtn = nullptr;
+
+void ui_saver_button_update() {
+  if (saverBtn) lv_obj_set_style_text_color(lv_obj_get_child(saverBtn, 0), g_set.saverMin ? C_TEXT : C_FAINT, 0);
+}
+
+static void saverToggle(lv_event_t*) {
+  if (g_set.saverMin) {
+    g_set.saverLast = g_set.saverMin;
+    g_set.saverMin = 0;
+  } else {
+    g_set.saverMin = g_set.saverLast ? g_set.saverLast : 5;
+  }
+  storage_save_settings();
+  ui_saver_button_update();
+  settings_saver_sync();
+  char b[48];
+  if (g_set.saverMin) snprintf(b, sizeof(b), ICO_SAVER "  Auto screensaver: after %u min", (unsigned)g_set.saverMin);
+  else snprintf(b, sizeof(b), ICO_SAVER "  Auto screensaver: off");
+  ui_toast(b);
+}
+
 static void buildTop(lv_obj_t* scr) {
   lv_obj_t* t = ui_box(scr, 0, 0, SCREEN_W, TOP_H);
   lv_obj_set_style_bg_color(t, C_SIDEBAR, 0);
@@ -237,10 +263,12 @@ static void buildTop(lv_obj_t* scr) {
     tabBtn[i] = b;
   }
 
-  // screensaver now (stays until the screen is touched)
-  lv_obj_t* saverBtn = ui_icon_button(t, ICO_SAVER, I24, C_TEXT);
+  // tap: automatic screensaver on / off; hold: screensaver now (stays until the screen is touched)
+  saverBtn = ui_icon_button(t, ICO_SAVER, I24, C_TEXT);
   lv_obj_align(saverBtn, LV_ALIGN_RIGHT_MID, -S(176), 0);
-  lv_obj_add_event_cb(saverBtn, [](lv_event_t*) { saver_preview(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(saverBtn, saverToggle, LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_add_event_cb(saverBtn, [](lv_event_t*) { saver_preview(); }, LV_EVENT_LONG_PRESSED, nullptr);
+  ui_saver_button_update();
 
   wifiIco = ui_label(t, I24, C_TEXT, ICO_WIFI);
   lv_obj_align(wifiIco, LV_ALIGN_RIGHT_MID, -S(136), 0);
