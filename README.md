@@ -1,5 +1,11 @@
 # Open Deck
 
+**Tab5 port:** Open Deck on the M5Stack Tab5 ([details](#m5stack-tab5)).
+
+| | |
+|---|---|
+| ![Tab5 port: printer overview](docs/images/tab5-printers.jpg) | ![Tab5 port: screensaver](docs/images/tab5-saver.jpg) |
+
 ![Open Deck in its 3D-printed case](docs/images/open-deck.jpg)
 
 **3D-printable case on MakerWorld: [Open Deck – a 3D printer dashboard](https://makerworld.com/en/models/3732889-open-deck-a-3d-printer-dashboard)** (assembly: [Case](#case-3d-printed))
@@ -10,7 +16,7 @@ Open Deck runs **only in your own network**: no cloud, no account, no Raspberry 
 
 Hardware: **Waveshare ESP32-S3-Touch-LCD-7** (800×480 touch, ESP32-S3, 16 MB flash, 8 MB PSRAM). Install it from the browser in two minutes: **https://mateomodar.github.io/Open-Deck/**
 
-Also runs on the **M5Stack Tab5** (5" 1280×720 touch, ESP32-P4, optional NP-F550 battery): see [M5Stack Tab5](#m5stack-tab5).
+**Tab5 port:** Open Deck also runs on the **M5Stack Tab5** (5" 1280×720 touch, ESP32-P4, optional NP-F550 battery): see [M5Stack Tab5](#m5stack-tab5).
 
 ![Printer overview](docs/screenshots/printers.png)
 
@@ -131,8 +137,6 @@ For the M5Stack Tab5: `pio run -e tab5 -t upload` (see [M5Stack Tab5](#m5stack-t
 
 ## M5Stack Tab5
 
-![Open Deck on the M5Stack Tab5](docs/screenshots/tab5-printers.png)
-
 The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi through the built-in ESP32-C6), drawn 1.5 times larger. Differences to the 7" board:
 
 - **Battery** in the top bar when an NP-F550 is inserted: level, a bolt while charging, a USB symbol when the Tab5 runs without a battery. On USB power the battery is kept at 70–80 % (see [M5Stack Tab5](#m5stack-tab5)).
@@ -144,6 +148,7 @@ The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi thr
 
 | | |
 |---|---|
+| ![Tab5 printer overview](docs/screenshots/tab5-printers.png) | **Printer overview** on the Tab5 (test mode) |
 | ![Tab5 detail page](docs/screenshots/tab5-detail.png) | **Detail page** on the Tab5 (test mode) |
 | ![Tab5 screensaver](docs/screenshots/tab5-saver.png) | **Screensaver** on the Tab5 (test mode): seven-segment clock, one pill per printer |
 
@@ -152,7 +157,7 @@ The same interface on the **M5Stack Tab5** (ESP32-P4, 5" 1280×720 IPS, WiFi thr
 1. Optional: save the factory firmware first, it is overwritten: `esptool --port <port> read-flash 0 0x1000000 tab5-factory.bin` (16 MB).
 2. Connect the Tab5's USB-C port and run `pio run -e tab5 -t upload` (`-e tab5-demo`: test mode with 8 sample printers).
 
-Tested on a Tab5 with an ESP32-P4 **rev v1.0** (board `m5stack-tab5-p4`, build for chips before rev 3) with Bambu Lab X1C and A1 mini. The panel type (ILI9881C, ST7121 or ST7123) is detected by M5GFX. Not tested on the Tab5 yet: SD card, camera snapshots, Creality, Prusa and Klipper printers.
+Tested on a Tab5 with an ESP32-P4 **rev v1.0** (board `m5stack-tab5-p4`, build for chips before rev 3) with Bambu Lab X1C and A1 mini, and a Snapmaker U1 (Klipper; status and preview image). The panel type (ILI9881C, ST7121 or ST7123) is detected by M5GFX. Not tested on the Tab5 yet: SD card, camera snapshots, Creality and Prusa printers, other Klipper printers.
 
 **Power:** connect a USB-C power supply directly. Through a USB hub port the Tab5 restarted ("Last reset: brownout") without a battery, and did not charge the battery.
 
