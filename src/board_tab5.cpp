@@ -98,19 +98,75 @@ void board_brightness(uint8_t percent) {
 }
 
 // ---------------------------------------------------------------------
-//  Battery: NP-F550 (2 Li-ion cells in series). The charger (IP2326) charges on its own;
-//  the INA226 measures the pack voltage and the battery current.
+//  Battery: NP-F550 (2 Li-ion cells in series), charger IP2326; the INA226 measures the
+//  pack voltage and the battery current.
 //   - level: from the cell voltage with a Li-ion open-circuit curve (smoothed). While
-//     charging the voltage is higher, so the level reads high then.
+//     charging the voltage reads high, so then the level from before the charge or from
+//     the last measurement with the charger off is shown (see charge limit).
 //   - charging: more than 25 mA flow into the battery.
 //   - external power: charging, or the battery gives less than 100 mA (on its own it has
 //     to carry the whole board, several hundred mA).
 //   - battery present? Without a battery the charger keeps its output at about 8.4 V, so a
 //     missing battery looks like a full one (measured: 8.36 V, 0 mA). A current means a
-//     battery; below 5.5 V there is none. Otherwise charging is switched off for 80 ms:
-//     without a battery the voltage falls below 3.4 V within 50 ms (measured), a battery
-//     holds it. At most every 30 s.
+//     battery; below 5.5 V there is none; with the charger off only a battery holds the
+//     voltage. Otherwise charging is switched off for 80 ms: without a battery the voltage
+//     falls below 3.4 V within 50 ms (measured), a battery holds it. At most every 30 s.
+//
+//  Charge limit: on USB power the battery is kept between 70 and 80 %.
+//   A Li-ion battery loses capacity faster when it is kept full (and warm). On its own the
+//   IP2326 charges to 8.4 V (4.2 V per cell) and starts again below 8.0 V, so a Tab5 left
+//   on USB keeps its battery at 80-100 %. Switching the charger off (CHG_EN) does not
+//   affect the supply of the board: USB 5 V reaches it through the ideal diode MAX40200
+//   and the switch LPW5209, not through the charger, and the battery's 5 V converter is cut
+//   off while USB is there (Tab5 schematic).
+//   - ON: charger on. After CHG_RUN_MS of charging (CHG_RUN_NEAR_MS from CHG_NEAR % on)
+//     the charger is switched off for CHG_REST_MS and the level is read (REST).
+//   - REST: below chgStop: ON again. At chgStop or more the charger stays off until
+//     CHG_CONFIRM_MS and the level is read again: after a long charge the voltage keeps
+//     falling for minutes (measured after 64 -> 80 %: 41 mV above the settled value
+//     20 s after the stop, 19 mV after 2 min, 8 mV after 5 min; 10 mV is about 0.7 %).
+//     Still at chgStop or more: HOLD, otherwise ON again. The reading after 20 s is
+//     always the higher one, so below chgStop there is no need to wait longer.
+//   - HOLD: charger off until the level is chgStart or less.
+//   - ON, no charge current, on USB, at chgStop or more (a full battery at start, or the
+//     IP2326 stopped by itself): HOLD.
+//   After the charger is switched on, current flows within 2.5-4.6 s (measured). For
+//   CHG_START_MS the charging mark stays on, and a battery that was there stays there
+//   (no 80 ms test while no current flows yet).
+//   At start and when a battery is put in, the level is read first (REST). Without a
+//   battery the charger stays on, as before. Serial "charge" shows the state.
 // ---------------------------------------------------------------------
+#define CHG_RUN_MS      180000   // charging between two readings of the level
+#define CHG_RUN_NEAR_MS  60000   //   from CHG_NEAR % on (less overshoot)
+#define CHG_NEAR            75
+#define CHG_REST_MS      20000   // charger off before the level is read
+#define CHG_CONFIRM_MS  300000   // charger off before a reading at the limit is confirmed
+#define CHG_START_MS      8000   // charger switched on: time until current flows
+enum : uint8_t { CL_ON, CL_REST, CL_HOLD, CL_MANUAL };
+static const char* const CL_NAME[] = { "on", "rest", "hold", "manual" };
+static uint8_t  chgStop = 80, chgStart = 70;   // serial "charge limit" changes them until restart
+static uint8_t  cl = CL_ON;
+static uint32_t clT = 0, clRun = CHG_RUN_MS;
+static bool     clWait = false;    // REST: reading at the limit, waiting for the voltage to settle
+static bool     chgOn = true;      // CHG_EN as last written (M5Unified switches charging on at start)
+static uint32_t chgOnAt = 0;       // when the charger was last switched on
+static int8_t   restPct = -1;      // level read at the end of the last REST
+static int16_t  restMv = 0;
+
+static void setCharge(bool on) {
+  M5.Power.setBatteryCharge(on);
+  if (on && !chgOn) chgOnAt = millis();
+  chgOn = on;
+}
+
+static void clEnter(uint8_t s) {
+  cl = s;
+  clT = millis();
+  clWait = false;
+  if (s == CL_ON) setCharge(true);
+  else if (s == CL_REST || s == CL_HOLD) setCharge(false);
+}
+
 static int cellPercent(float mvCell) {
   static const int16_t MV[] = { 3300, 3500, 3600, 3650, 3700, 3750, 3800, 3850, 3900, 3950, 4000, 4100, 4200 };
   static const int8_t PCT[] = { 0, 4, 9, 15, 24, 34, 45, 55, 64, 72, 79, 90, 100 };
@@ -123,47 +179,130 @@ static int cellPercent(float mvCell) {
 bool board_power(BoardPower& p) {
   static float mvAvg = -1, maAvg = 0;
   static bool charging = false;
-  static int shown = -1;
+  static int shown = -1, chgShown = -1;   // chgShown: level kept while charging
   static int8_t hasBat = -1;   // -1 not known yet
   static uint32_t lastProbe = 0;
   const uint8_t stage = g_loopStage;
   g_loopStage = LS_POWER;
   const float mv = M5.Power.getBatteryVoltage();
   const float ma = M5.Power.getBatteryCurrent();
+  const uint32_t now = millis();
   int8_t was = hasBat;
   if (fabsf(ma) > 5) hasBat = 1;
   else if (mv < 5500) hasBat = 0;
-  else if (hasBat < 0 || millis() - lastProbe > 30000) {
-    lastProbe = millis();
-    M5.Power.setBatteryCharge(false);
+  else if (!chgOn) hasBat = 1;   // charger off: only a battery holds the voltage
+  else if (hasBat == 1 && now - chgOnAt < CHG_START_MS) {}   // charger just switched on: no current yet
+  else if (hasBat < 0 || now - lastProbe > 30000) {
+    lastProbe = now;
+    setCharge(false);
     delay(80);
     const float off = M5.Power.getBatteryVoltage();
-    M5.Power.setBatteryCharge(true);
+    setCharge(true);
     hasBat = off >= 5500;
     Serial.printf("[power] %.0f mV, no current: charging off -> %.0f mV: %s\n", mv, off, hasBat ? "battery" : "no battery");
   }
+  if (hasBat != was || mvAvg < 0) {   // start, battery put in / taken out
+    mvAvg = mv; maAvg = ma; shown = -1; chgShown = -1; restPct = -1;
+    if (cl != CL_MANUAL) clEnter(hasBat == 1 ? CL_REST : CL_ON);
+  }
   g_loopStage = stage;
-  if (hasBat != was || mvAvg < 0) { mvAvg = mv; maAvg = ma; shown = -1; }   // start, battery put in / taken out
   mvAvg += (mv - mvAvg) * 0.2f;
   maAvg += (ma - maAvg) * 0.3f;
+  if (maAvg > 25) charging = true;
+  else if (maAvg < 10 && !(chgOn && now - chgOnAt < CHG_START_MS)) charging = false;
+
+  if (hasBat == 1) switch (cl) {
+    case CL_ON:
+      if (!charging) {
+        clT = now;   // the run time counts while current flows into the battery
+        if (maAvg > -100 && cellPercent(mvAvg / 2) >= chgStop) {
+          clEnter(CL_HOLD);
+          Serial.printf("[charge] not charging, %d %% (%.0f mV): hold\n", cellPercent(mvAvg / 2), mvAvg);
+        }
+      } else if (now - clT >= clRun) {
+        clEnter(CL_REST);
+      }
+      break;
+    case CL_REST:
+      if (now - clT >= CHG_REST_MS) {
+        const int lvl = cellPercent(mv / 2);
+        const unsigned long restS = (now - clT) / 1000;
+        if (lvl >= chgStop && now - clT < CHG_CONFIRM_MS) {   // at the limit: wait until the voltage settles
+          if (!clWait) Serial.printf("[charge] charger off %lu s: %.0f mV, %d %%: read again after %d s\n", restS, mv, lvl, CHG_CONFIRM_MS / 1000);
+          clWait = true;
+          break;
+        }
+        restMv = (int16_t)mv;
+        restPct = (int8_t)lvl;
+        mvAvg = mv;
+        maAvg = ma;
+        if (restPct >= chgStop) {
+          clEnter(CL_HOLD);
+          charging = false;
+        } else {
+          clRun = restPct >= CHG_NEAR ? CHG_RUN_NEAR_MS : CHG_RUN_MS;
+          clEnter(CL_ON);
+          charging = true;   // no gap in the charging mark; cleared again if no current flows
+        }
+        chgShown = restPct;
+        shown = restPct;   // show the reading, even if it differs by 1 from the level shown
+        Serial.printf("[charge] charger off %lu s: %d mV, %d %% -> %s\n", restS, restMv, restPct, CL_NAME[cl]);
+      }
+      break;
+    case CL_HOLD:
+      if (cellPercent(mvAvg / 2) <= chgStart) {
+        clRun = cellPercent(mvAvg / 2) >= CHG_NEAR ? CHG_RUN_NEAR_MS : CHG_RUN_MS;
+        clEnter(CL_ON);
+        Serial.printf("[charge] %d %% (%.0f mV): charger on\n", cellPercent(mvAvg / 2), mvAvg);
+      }
+      break;
+  }
+
   p.mv = (int16_t)mvAvg;
   p.ma = (int16_t)maAvg;
   p.battery = hasBat == 1;
-  if (maAvg > 25) charging = true;
-  else if (maAvg < 10) charging = false;
-  p.charging = p.battery && charging;
+  // charging, or the charger is off for a moment to read the level during a charge
+  p.charging = p.battery && (charging || (cl == CL_REST && chgShown >= 0));
   p.external = !p.battery || p.charging || maAvg > -100;
   int pct = p.battery ? cellPercent(mvAvg / 2) : -1;
+  if (p.charging) {   // the voltage reads high: keep the level from before / from the last REST
+    if (chgShown < 0) chgShown = shown >= 0 ? shown : pct;
+    pct = chgShown;
+  } else {
+    chgShown = -1;
+  }
   if (shown < 0 || pct < 0 || abs(pct - shown) >= 2) shown = pct;   // no flicker between two values
   p.percent = (int8_t)shown;
   return true;
+}
+
+// serial "charge": state of the charge limit; "charge on|off" switches the charger by hand
+// (test), "charge auto" back to the limit (reads the level first), "charge limit S T" stop /
+// start levels until restart (test)
+void board_charge_cmd(const char* arg) {
+  if (arg && !strcmp(arg, "on")) { cl = CL_MANUAL; setCharge(true); }
+  else if (arg && !strcmp(arg, "off")) { cl = CL_MANUAL; setCharge(false); }
+  else if (arg && !strcmp(arg, "auto")) clEnter(CL_REST);
+  else if (arg && !strncmp(arg, "limit", 5)) {
+    int s = 0, t = 0;
+    if (sscanf(arg + 5, "%d %d", &s, &t) != 2 || t < 10 || s > 100 || t >= s) {
+      Serial.println("#ERR charge limit STOP START (10 <= START < STOP <= 100)");
+      return;
+    }
+    chgStop = s;
+    chgStart = t;   // applies from the next reading; "charge auto" reads the level now
+  }
+  else if (arg && *arg) { Serial.println("#ERR charge [on|off|auto|limit STOP START]"); return; }
+  Serial.printf("#CHARGE %s, charger %s, stop %d %%, start %d %%, last reading %d %% (%d mV), now %d mV %d mA\n",
+                CL_NAME[cl], chgOn ? "on" : "off", chgStop, chgStart, restPct, restMv,
+                (int)M5.Power.getBatteryVoltage(), (int)M5.Power.getBatteryCurrent());
 }
 
 // test: charging off for 1 s, battery voltage every 50 ms (serial "probe")
 void board_power_probe() {
   for (int i = 0; i < 30; i++) {
     if (i == 4) M5.Power.setBatteryCharge(false);
-    if (i == 24) M5.Power.setBatteryCharge(true);
+    if (i == 24) M5.Power.setBatteryCharge(chgOn);
     Serial.printf("#PROBE %4d ms %s %5d mV %5d mA\n", i * 50, (i >= 4 && i < 24) ? "off" : "on ",
                   (int)M5.Power.getBatteryVoltage(), (int)M5.Power.getBatteryCurrent());
     delay(50);

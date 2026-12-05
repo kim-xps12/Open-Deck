@@ -51,8 +51,8 @@ enum LoopStage : uint8_t { LS_START, LS_LVGL, LS_FLUSH_WAIT, LS_SERIAL, LS_UI, L
 extern volatile uint8_t  g_loopStage;
 extern volatile uint32_t g_loopBeat;
 
-// Power supply (Tab5: NP-F550 battery, measured by the INA226; the charger IP2326 works
-// on its own). Call from the UI task, every few seconds.
+// Power supply (Tab5: NP-F550 battery, measured by the INA226; on USB power the charger
+// IP2326 keeps it at 70-80 %, see board_tab5.cpp). Call from the UI task, every few seconds.
 struct BoardPower {
   bool    battery;    // a battery is connected
   bool    charging;   // current flows into the battery
