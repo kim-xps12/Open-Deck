@@ -3,6 +3,8 @@
 // We read only that entry over FTPS (port 990, user "bblp", LAN access code):
 //   1. SIZE + REST/RETR of the file tail -> ZIP central directory
 //   2. REST/RETR of the PNG entry only -> inflate -> PNG decode -> scale
+// The A1 mini's FTP server has no REST: there each RETR starts at the beginning of the file
+// and the bytes before the wanted part are read and dropped.
 // The printer's FTP server needs TLS session reuse on the data connection, so
 // mbedTLS is used directly here.
 #include "model.h"
@@ -198,6 +200,7 @@ struct Ftp {
   uint32_t ip;
   mbedtls_ssl_session sess;
   bool hasSess = false;
+  bool rest = true;   // server can start a transfer at an offset (REST); the A1 mini cannot
 };
 
 static bool ftpLogin(Ftp& f, const char* ipStr, const char* code) {
@@ -216,6 +219,9 @@ static bool ftpLogin(Ftp& f, const char* ipStr, const char* code) {
   if (ftpCmd(f.ctrl, "TYPE I", line, sizeof(line)) != 200) return false;
   mbedtls_ssl_session_init(&f.sess);
   f.hasSess = mbedtls_ssl_get_session(&f.ctrl.ssl, &f.sess) == 0;
+  // A1 mini firmware answers REST with 502 (not implemented): there every read starts at
+  // the beginning of the file and the bytes before the wanted part are skipped
+  f.rest = ftpCmd(f.ctrl, "REST 0", line, sizeof(line)) == 350;
   return true;
 }
 
@@ -234,23 +240,46 @@ static long ftpSize(Ftp& f, const char* path) {
   return atol(line + 4);
 }
 
-// Reads `len` bytes from `offset` of `path` into buf
-static bool ftpRead(Ftp& f, const char* path, uint32_t offset, uint8_t* buf, size_t len) {
-  char cmd[180], line[160];
+// PASV: port of the data connection
+static bool ftpPasv(Ftp& f, uint16_t& port) {
+  char line[160];
   if (ftpCmd(f.ctrl, "PASV", line, sizeof(line)) != 227) return false;
   const char* p = strchr(line, '(');
   int h1, h2, h3, h4, p1, p2;
   if (!p || sscanf(p + 1, "%d,%d,%d,%d,%d,%d", &h1, &h2, &h3, &h4, &p1, &p2) != 6) return false;
-  uint16_t port = p1 * 256 + p2;
-  snprintf(cmd, sizeof(cmd), "REST %u", (unsigned)offset);
-  if (ftpCmd(f.ctrl, cmd, line, sizeof(line)) != 350) return false;
-  snprintf(cmd, sizeof(cmd), "RETR %s", path);
-  if (!tlsWrite(f.ctrl, (String(cmd) + "\r\n").c_str())) return false;
+  port = p1 * 256 + p2;
+  return true;
+}
+
+// reads and drops n bytes; buf (cap bytes) is used as scratch space
+static bool tlsSkip(Tls& t, uint32_t n, uint8_t* buf, size_t cap) {
+  uint8_t small[512];
+  if (cap < sizeof(small)) { buf = small; cap = sizeof(small); }
+  while (n) {
+    size_t k = min((size_t)n, cap);
+    if (tlsReadN(t, buf, k) != k) return false;
+    n -= k;
+  }
+  return true;
+}
+
+// Reads `len` bytes from `offset` of `path` into buf
+static bool ftpRead(Ftp& f, const char* path, uint32_t offset, uint8_t* buf, size_t len) {
+  char cmd[180], line[160];
+  uint16_t port;
+  if (!ftpPasv(f, port)) return false;
+  if (f.rest) {
+    snprintf(cmd, sizeof(cmd), "REST %u", (unsigned)offset);
+    if (ftpCmd(f.ctrl, cmd, line, sizeof(line)) != 350) return false;
+  }
+  snprintf(cmd, sizeof(cmd), "RETR %s\r\n", path);
+  if (!tlsWrite(f.ctrl, cmd)) return false;
   Tls data;
   bool ok = tlsOpen(data, f.ip, port, f.hasSess ? &f.sess : nullptr);
   int code = ftpReply(f.ctrl, line, sizeof(line));   // 150 opening data connection
   if (ok && (code == 150 || code == 125)) {
-    ok = tlsReadN(data, buf, len) == len;
+    if (!f.rest && offset) ok = tlsSkip(data, offset, buf, len);
+    ok = ok && tlsReadN(data, buf, len) == len;
   } else {
     ok = false;
   }
@@ -265,26 +294,58 @@ static bool ftpRead(Ftp& f, const char* path, uint32_t offset, uint8_t* buf, siz
 static uint16_t le16(const uint8_t* p) { return p[0] | (p[1] << 8); }
 static uint32_t le32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 
-// finds `name` in the central directory, returns local header offset / sizes
-static bool zipFind(const uint8_t* tail, size_t tailLen, uint32_t tailStart, const char* name,
-                    uint32_t& lho, uint32_t& csize, uint32_t& usize, uint16_t& method) {
+// the central directory inside the file tail (or nullptr), its length in cdSize
+static const uint8_t* zipDir(const uint8_t* tail, size_t tailLen, uint32_t tailStart, uint32_t& cdSize) {
   long eocd = -1;
   for (long i = (long)tailLen - 22; i >= 0; i--)
     if (le32(tail + i) == 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) return false;
-  uint32_t cdSize = le32(tail + eocd + 12);
+  if (eocd < 0) return nullptr;
+  cdSize = le32(tail + eocd + 12);
   uint32_t cdOff = le32(tail + eocd + 16);
   if (cdOff == 0xFFFFFFFF) {   // ZIP64
     long loc = eocd - 20;
-    if (loc < 0 || le32(tail + loc) != 0x07064b50) return false;
+    if (loc < 0 || le32(tail + loc) != 0x07064b50) return nullptr;
     uint32_t z64 = le32(tail + loc + 8);
-    if (z64 < tailStart) return false;
+    if (z64 < tailStart) return nullptr;
     const uint8_t* r = tail + (z64 - tailStart);
     cdSize = le32(r + 40);
     cdOff = le32(r + 48);
   }
-  if (cdOff < tailStart || cdOff - tailStart + cdSize > tailLen) return false;
-  const uint8_t* p = tail + (cdOff - tailStart);
+  if (cdOff < tailStart || cdOff - tailStart + cdSize > tailLen) return nullptr;
+  return tail + (cdOff - tailStart);
+}
+
+// The print file holds the pictures of all plates but only the G-code of the plate that is
+// printed ("Metadata/plate_9.gcode"). Returns that plate number, 0 when there is not exactly one.
+static int zipGcodePlate(const uint8_t* tail, size_t tailLen, uint32_t tailStart) {
+  uint32_t cdSize;
+  const uint8_t* p = zipDir(tail, tailLen, tailStart, cdSize);
+  if (!p) return 0;
+  const uint8_t* end = p + cdSize;
+  int plate = 0, count = 0;
+  while (p + 46 <= end && le32(p) == 0x02014b50) {
+    uint16_t fnl = le16(p + 28), exl = le16(p + 30), cml = le16(p + 32);
+    char nm[48];
+    if (fnl < sizeof(nm)) {
+      memcpy(nm, p + 46, fnl);
+      nm[fnl] = 0;
+      int n = 0, used = 0;
+      if (sscanf(nm, "Metadata/plate_%d.gcode%n", &n, &used) == 1 && used == fnl && n > 0 && n < 100) {
+        plate = n;
+        count++;
+      }
+    }
+    p += 46 + fnl + exl + cml;
+  }
+  return count == 1 ? plate : 0;
+}
+
+// finds `name` in the central directory, returns local header offset / sizes
+static bool zipFind(const uint8_t* tail, size_t tailLen, uint32_t tailStart, const char* name,
+                    uint32_t& lho, uint32_t& csize, uint32_t& usize, uint16_t& method) {
+  uint32_t cdSize;
+  const uint8_t* p = zipDir(tail, tailLen, tailStart, cdSize);
+  if (!p) return false;
   const uint8_t* end = p + cdSize;
   size_t nl = strlen(name);
   while (p + 46 <= end && le32(p) == 0x02014b50) {
@@ -583,7 +644,8 @@ static bool fetchDirectPng(uint8_t slot, Ftp& f, const PrinterConfig& pc, const 
 
 static bool fetchThumb(uint8_t slot, const PrinterConfig& pc, const char* gcodeFile, const char* subtask) {
   // candidate locations of the job file on the printer
-  char cand[4][160];
+  // (A1 mini: gcode_file stays empty, the job is "/cache/<job>.3mf")
+  char cand[5][160];
   int nc = 0;
   if (strstr(gcodeFile, ".3mf")) {
     const char* g = gcodeFile;
@@ -592,6 +654,7 @@ static bool fetchThumb(uint8_t slot, const PrinterConfig& pc, const char* gcodeF
   }
   if (subtask[0]) {
     snprintf(cand[nc++], 160, "/cache/%s.gcode.3mf", subtask);
+    snprintf(cand[nc++], 160, "/cache/%s.3mf", subtask);
     snprintf(cand[nc++], 160, "/%s.gcode.3mf", subtask);
     snprintf(cand[nc++], 160, "/%s.3mf", subtask);
   }
@@ -612,7 +675,8 @@ static bool fetchThumb(uint8_t slot, const PrinterConfig& pc, const char* gcodeF
     return false;
   }
   const char* path = cand[ci];
-  Serial.printf("[%s] reading preview from %s (%ld bytes)\n", pc.name, path, size);
+  Serial.printf("[%s] reading preview from %s (%ld bytes%s)\n", pc.name, path, size,
+                f.rest ? "" : ", no REST: read from the start");
 
   bool ok = false;
   uint8_t *tail = nullptr, *ent = nullptr, *png = nullptr, *rgba = nullptr;
@@ -621,8 +685,11 @@ static bool fetchThumb(uint8_t slot, const PrinterConfig& pc, const char* gcodeF
     uint32_t tailStart = size - tailLen;
     tail = (uint8_t*)heap_caps_malloc(tailLen, MALLOC_CAP_SPIRAM);
     if (!tail || !ftpRead(f, path, tailStart, tail, tailLen)) break;
+    int plate = zipGcodePlate(tail, tailLen, tailStart);
+    if (!plate) plate = plateFromPath(gcodeFile);
+    Serial.printf("[%s] preview of plate %d\n", pc.name, plate);
     char name[40];
-    snprintf(name, sizeof(name), "Metadata/plate_%d.png", plateFromPath(gcodeFile));
+    snprintf(name, sizeof(name), "Metadata/plate_%d.png", plate);
     uint32_t lho, csize, usize;
     uint16_t method;
     if (!zipFind(tail, tailLen, tailStart, name, lho, csize, usize, method) &&
